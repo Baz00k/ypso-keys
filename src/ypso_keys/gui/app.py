@@ -11,9 +11,14 @@ def main() -> None:
     # A packaged build starts its own executable as the isolated Frida worker; that
     # process must become the worker before Qt or anything else is loaded.
     run_if_requested()
-    from PySide6.QtWidgets import QApplication, QLabel
+
+    from PySide6.QtWidgets import QApplication
+
+    from .wizard import Wizard
 
     app = QApplication(sys.argv)
-    label = QLabel("ypso-keys")
-    label.show()
+    app.setApplicationName("ypso-keys")
+    app.setOrganizationName("ypso-keys")
+    window = Wizard()
+    window.show()
     sys.exit(app.exec())
