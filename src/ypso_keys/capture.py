@@ -208,9 +208,10 @@ def capture(adb: Adb, config: dict[str, Any], server: str) -> dict[str, Any]:
             original_digest = preference_digest(adb, config)
             adb.set_bluetooth(False)
             # Refuse a busy endpoint: we must own the server we later stop.
-            if adb.root(f"ss -ltn | grep -E ':{PORT} ' || true").strip():
+            if adb.port_listening(PORT):
                 raise ToolError("frida_port_busy", "Dedicated Frida port 27083 is already in use.")
-            command = f"{shlex.quote(server)} -l 127.0.0.1:{PORT} >/dev/null 2>&1 & echo $!"
+            # nohup: some su implementations hang up their children when the shell exits.
+            command = f"nohup {shlex.quote(server)} -l 127.0.0.1:{PORT} >/dev/null 2>&1 & echo $!"
             raw_pid = adb.root(command).strip()
             if not raw_pid.isdigit() or int(raw_pid) < 2:
                 raise ToolError("frida_start", "Could not determine owned Frida server PID.")
@@ -224,7 +225,7 @@ def capture(adb: Adb, config: dict[str, Any], server: str) -> dict[str, Any]:
             record["port"] = port
             journal(path, record)
             deadline = time.monotonic() + 5
-            while not adb.root(f"ss -ltn | grep -E ':{PORT} ' || true").strip():
+            while not adb.port_listening(PORT):
                 if time.monotonic() > deadline:
                     raise ToolError("frida_start", "Frida server did not start listening.")
                 time.sleep(0.2)

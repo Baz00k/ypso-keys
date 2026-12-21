@@ -11,6 +11,7 @@ from typing import Iterator
 
 from .errors import ToolError
 
+
 def _base(kind: str) -> Path:
     """Platform folder for "state" (sessions, journals, locks) or "cache" (downloads)."""
     home = Path.home()

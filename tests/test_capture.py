@@ -42,8 +42,6 @@ class FakeDonor:
             return frida.__version__.encode()
         if "sha256sum" in command:
             return b"a" * 64 + b"  prefs.xml"
-        if "ss -ltn" in command:
-            return b"LISTEN" if self.listening else b""
         if "echo $!" in command:
             self.listening = True
             return b"123"
@@ -68,6 +66,11 @@ class FakeDonor:
 
     def bluetooth_on(self):
         return self.bt
+
+    def port_listening(self, port):
+        assert port == 27083
+        self.calls.append("port_listening")
+        return self.listening
 
     def set_bluetooth(self, enabled):
         self.calls.append(("bluetooth", enabled))
