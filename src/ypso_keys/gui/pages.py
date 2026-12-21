@@ -26,6 +26,7 @@ from .. import api, messages
 from ..progress import CancelToken
 from ..results import Device
 from .tasks import ProgressCallback
+from .theme import FlatComboBox
 
 if TYPE_CHECKING:
     from .wizard import Wizard
@@ -277,10 +278,10 @@ class PhonesPage(WizardPage):
         picker_layout.setSpacing(12)
 
         form = QFormLayout()
-        self.source_combo = QComboBox(self)
+        self.source_combo = FlatComboBox(self)
         self.source_combo.setObjectName("sourceCombo")
         self.source_combo.currentIndexChanged.connect(self._selection_changed)
-        self.target_combo = QComboBox(self)
+        self.target_combo = FlatComboBox(self)
         self.target_combo.setObjectName("targetCombo")
         self.target_combo.currentIndexChanged.connect(self._selection_changed)
         for combo in (self.source_combo, self.target_combo):

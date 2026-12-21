@@ -8,6 +8,10 @@ palette and read on the default light background. Status labels carry a dynamic
 
 from __future__ import annotations
 
+from PySide6.QtCore import QPointF, Qt
+from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen
+from PySide6.QtWidgets import QComboBox, QWidget
+
 ACCENT = "#2457d6"
 ACCENT_HOVER = "#1d49b8"
 OK = "#1a7f37"
@@ -88,6 +92,18 @@ QComboBox, QLineEdit {{
     padding: 6px 10px;
     min-height: 18px;
 }}
+QComboBox {{
+    padding-right: 30px;
+}}
+QComboBox::drop-down {{
+    subcontrol-origin: border;
+    subcontrol-position: top right;
+    width: 28px;
+    border: none;
+    border-top-right-radius: 7px;
+    border-bottom-right-radius: 7px;
+    background: transparent;
+}}
 QComboBox:focus, QLineEdit:focus {{ border-color: {ACCENT}; }}
 QLabel#statusChip {{
     border-radius: 11px;
@@ -119,3 +135,30 @@ QToolButton#advancedButton {{
     padding: 4px 0;
 }}
 """
+
+
+class FlatComboBox(QComboBox):
+    """QComboBox with a flat, antialiased chevron instead of Fusion's beveled drop-down."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        color = QColor(MUTED if self.isEnabled() else BORDER)
+        pen = QPen(color, 1.6)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        cx = self.width() - 15.0
+        cy = self.height() / 2.0
+        painter.drawPolyline(
+            [
+                QPointF(cx - 4.0, cy - 2.0),
+                QPointF(cx, cy + 2.5),
+                QPointF(cx + 4.0, cy - 2.0),
+            ]
+        )
+        painter.end()

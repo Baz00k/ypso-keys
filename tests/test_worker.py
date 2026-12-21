@@ -153,3 +153,45 @@ def test_spawned_process_is_killed_when_attach_fails(monkeypatch):
     with pytest.raises(RuntimeError):
         worker.extract("127.0.0.1:1234", {"package": "org.example.app"})
     assert calls == ["spawn", "attach", "kill"]
+
+
+def test_kill_failure_does_not_mask_extraction_error(monkeypatch):
+    calls = []
+
+    class Script:
+        exports_sync = SimpleNamespace(
+            read=lambda config: (_ for _ in ()).throw(RuntimeError("real failure"))
+        )
+
+        def set_log_handler(self, handler):
+            pass
+
+        def load(self):
+            pass
+
+    class Session:
+        def create_script(self, source):
+            return Script()
+
+        def detach(self):
+            calls.append("detach")
+
+    class Device:
+        def spawn(self, args):
+            return 123
+
+        def attach(self, pid):
+            return Session()
+
+        def resume(self, pid):
+            pass
+
+        def kill(self, pid):
+            calls.append("kill")
+            raise LookupError("ProcessNotFoundError")
+
+    manager = SimpleNamespace(add_remote_device=lambda address: Device())
+    monkeypatch.setattr(worker.frida, "get_device_manager", lambda: manager)
+    with pytest.raises(RuntimeError, match="real failure"):
+        worker.extract("127.0.0.1:1234", {"package": "org.example.app"})
+    assert calls == ["kill", "detach"]

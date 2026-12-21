@@ -38,10 +38,16 @@ def extract(address: str, config: dict[str, Any]) -> dict[str, Any]:
         # Kill while the main thread remains parked, before removing the hook.
         if pid is not None:
             try:
-                device.kill(pid)
+                try:
+                    device.kill(pid)
+                except Exception:
+                    pass
             finally:
                 if session is not None:
-                    session.detach()
+                    try:
+                        session.detach()
+                    except Exception:
+                        pass
 
 
 WORKER_FLAG = "--ypso-keys-worker"
