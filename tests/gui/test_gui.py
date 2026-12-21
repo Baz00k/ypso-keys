@@ -223,8 +223,17 @@ def advance_to_check(qtbot: Any, window: Wizard) -> None:
     qtbot.waitUntil(lambda: not window.busy, timeout=3000)
 
 
-def advance_to_transfer(qtbot: Any, window: Wizard) -> None:
+def advance_to_prepare_pump(qtbot: Any, window: Wizard) -> None:
     advance_to_check(qtbot, window)
+    qtbot.waitUntil(lambda: window.next_button.isEnabled(), timeout=3000)
+    window.next_button.click()
+    qtbot.waitUntil(lambda: window.current_page() is window.prepare_pump_page, timeout=3000)
+
+
+def advance_to_transfer(qtbot: Any, window: Wizard) -> None:
+    advance_to_prepare_pump(qtbot, window)
+    page = window.prepare_pump_page
+    page.confirm_checkbox.setChecked(True)
     qtbot.waitUntil(lambda: window.next_button.isEnabled(), timeout=3000)
     window.next_button.click()
     qtbot.waitUntil(lambda: window.current_page() is window.transfer_page, timeout=3000)
@@ -287,6 +296,21 @@ def test_welcome_shows_adb_missing_text(qtbot: Any, fake: FakeApi) -> None:
     assert error_label.isVisible()
     assert error_label.text() == messages.error_text("adb_missing")
     assert "SECRET" not in error_label.text()
+
+
+def test_welcome_lists_requirements_cleanly(qtbot: Any, fake: FakeApi) -> None:
+    window = open_wizard(qtbot)
+    texts = [label.text() for label in window.welcome_page.findChildren(QLabel)]
+    all_text = "\n".join(texts)
+    assert "device-level Play Integrity" in all_text
+    assert "pump connected in the mylife App" in all_text
+    assert "(can be the same phone)" in all_text
+    assert "USB debugging turned on" in all_text
+    assert "USB cable" in all_text
+    assert "An internet connection" in all_text
+    assert "signed in to your pump" not in all_text
+    assert "Only installing Frida" not in all_text
+    assert "—" not in all_text
 
 
 def test_check_progress_waiting_for_root_and_frida_next_step(qtbot: Any, fake: FakeApi) -> None:
@@ -384,11 +408,10 @@ def test_install_frida_progress_cancel_waits_for_result(qtbot: Any, fake: FakeAp
             lambda: (
                 page.install_progress.minimum() == 0
                 and page.install_progress.maximum() == 0
-                and "3 bytes" in page.status_label.text()
+                and page.status_label.text() == messages.stage_text("downloading")
             ),
             timeout=2000,
         )
-        assert messages.stage_text("downloading") in page.status_label.text()
         assert page.install_progress.isVisible()
         assert page.install_cancel_button.isVisible()
         assert page.install_cancel_button.isEnabled()
@@ -397,12 +420,14 @@ def test_install_frida_progress_cancel_waits_for_result(qtbot: Any, fake: FakeAp
         busy_gate.set()
         qtbot.waitUntil(
             lambda: (
-                page.install_progress.maximum() == 10
-                and page.install_progress.value() == 5
-                and "5 of 10 bytes" in page.status_label.text()
+                page.install_progress.minimum() == 0
+                and page.install_progress.maximum() == 100
+                and page.install_progress.value() == 50
+                and page.status_label.text() == f"{messages.stage_text('downloading')}: 50%"
             ),
             timeout=2000,
         )
+        assert "bytes" not in page.status_label.text()
         assert captured["frida_server"] == "/custom/frida-server"
 
         page.install_cancel_button.click()
@@ -426,6 +451,32 @@ def test_install_frida_progress_cancel_waits_for_result(qtbot: Any, fake: FakeAp
     assert page.install_button.isVisible()
     assert page.install_button.isEnabled()
     assert not window.next_button.isEnabled()
+
+
+def test_install_progress_shows_percentage(qtbot: Any, fake: FakeApi) -> None:
+    window = open_wizard(qtbot)
+    page = window.check_page
+    downloading = messages.stage_text("downloading")
+
+    page._on_install_progress("downloading", 5, 10)
+    assert page.install_progress.minimum() == 0
+    assert page.install_progress.maximum() == 100
+    assert page.install_progress.value() == 50
+    assert page.status_label.text() == f"{downloading}: 50%"
+
+    page._on_install_progress("downloading", 250, 100)
+    assert page.install_progress.value() == 100
+    assert page.status_label.text() == f"{downloading}: 100%"
+
+    page._on_install_progress("downloading", 3, None)
+    assert page.install_progress.minimum() == 0
+    assert page.install_progress.maximum() == 0
+    assert page.status_label.text() == downloading
+    assert "bytes" not in page.status_label.text()
+
+    page._on_install_progress("downloading", 0, 0)
+    assert page.install_progress.maximum() == 0
+    assert page.status_label.text() == downloading
 
 
 def test_install_frida_success_rechecks_and_uses_advanced_value(qtbot: Any, fake: FakeApi) -> None:
@@ -525,6 +576,40 @@ def test_recovery_required_offers_repair_source_phone(qtbot: Any, fake: FakeApi)
     assert all("SECRET" not in text for text in all_label_texts(window))
 
 
+def test_prepare_pump_requires_confirmation_and_resets(qtbot: Any, fake: FakeApi) -> None:
+    window = open_wizard(qtbot)
+    advance_to_prepare_pump(qtbot, window)
+    page = window.prepare_pump_page
+    texts = "\n".join(all_label_texts(window))
+    assert "mylife App" in texts
+    assert "AndroidAPS" in texts
+    assert "Play Integrity" in texts
+    assert "internet" in texts
+    assert "key exchange" in texts
+    assert "—" not in texts
+    assert page.confirm_checkbox.text() == "I have connected my pump in the mylife App"
+    assert not page.confirm_checkbox.isChecked()
+    assert not window.next_button.isEnabled()
+    assert window.back_button.isEnabled()
+
+    page.confirm_checkbox.setChecked(True)
+    assert window.next_button.isEnabled()
+    window.back_button.click()
+    qtbot.waitUntil(lambda: window.current_page() is window.check_page, timeout=3000)
+    qtbot.waitUntil(lambda: window.next_button.isEnabled(), timeout=3000)
+    window.next_button.click()
+    qtbot.waitUntil(lambda: window.current_page() is page, timeout=3000)
+    assert page.confirm_checkbox.isChecked()
+    assert window.next_button.isEnabled()
+
+    window.start_over()
+    qtbot.waitUntil(
+        lambda: window.current_page() is window.welcome_page and not window.busy,
+        timeout=3000,
+    )
+    assert not window.prepare_pump_page.confirm_checkbox.isChecked()
+
+
 def test_transfer_cancel_calls_token_and_waits_for_result(qtbot: Any, fake: FakeApi) -> None:
     gate = threading.Event()
     reached = threading.Event()
@@ -585,6 +670,8 @@ def test_transfer_cancel_calls_token_and_waits_for_result(qtbot: Any, fake: Fake
 
     qtbot.waitUntil(lambda: not window.busy, timeout=3000)
     assert page.errors.error_label.text() == messages.error_text("cancelled")
+    assert page.status_label.text() == ""
+    assert all_label_texts(window).count(messages.error_text("cancelled")) == 1
     assert page.errors.repair_button.isHidden()
     assert window.current_page() is page
     assert page.start_button.isEnabled()
@@ -620,6 +707,10 @@ def test_transfer_progress_stages_update_status(qtbot: Any, fake: FakeApi) -> No
     window = open_wizard(qtbot)
     advance_to_transfer(qtbot, window)
     page = window.transfer_page
+    assert page.progress_bar.isHidden()
+    labels = all_label_texts(window)
+    assert "Keep both phones unlocked and connected." in labels
+    assert all("Cancel is always safe" not in text for text in labels)
     try:
         page.start_button.click()
         qtbot.waitUntil(lambda: reached.is_set(), timeout=2000)
@@ -627,6 +718,7 @@ def test_transfer_progress_stages_update_status(qtbot: Any, fake: FakeApi) -> No
             lambda: page.status_label.text() == messages.stage_text("stopping_app"),
             timeout=2000,
         )
+        assert not page.progress_bar.isHidden()
         assert page.progress_bar.value() == gui_pages.TRANSFER_STAGES.index("stopping_app") + 1
     finally:
         gate.set()
@@ -678,6 +770,8 @@ def test_done_page_shows_fingerprint_and_remove_copy_calls_api(qtbot: Any, fake:
     assert window.target is None
     assert window.result is None
     assert window.phones_page.selection() == (None, None)
+    assert window.transfer_page.progress_bar.isHidden()
+    assert not window.prepare_pump_page.confirm_checkbox.isChecked()
 
 
 def test_close_while_running_defers_close_until_call_returns(qtbot: Any, fake: FakeApi) -> None:
@@ -752,6 +846,8 @@ def test_start_over_clears_advanced_inputs(qtbot: Any, fake: FakeApi) -> None:
     check = window.check_page
     check.expect_pump_edit.setText("EC:2A:F0:01:02:03")
     check.frida_edit.setText("/custom/frida-server")
+    window.prepare_pump_page.confirm_checkbox.setChecked(True)
     window.start_over()
     assert check.expect_pump_edit.text() == ""
     assert check.frida_edit.text() == api.resolve_frida_server()
+    assert not window.prepare_pump_page.confirm_checkbox.isChecked()

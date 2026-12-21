@@ -1,10 +1,14 @@
 name: package
 
+# Releases are driven by GitHub Releases, not by pushing tags: create a release in
+# the GitHub UI (choosing or creating its tag there) and publish it. That builds the
+# desktop app on every OS and attaches end-user archives plus SHA256SUMS.txt to the
+# release. Pushing a tag on its own does nothing here.
+# workflow_dispatch runs the same builds as a test and only uploads workflow artifacts.
 on:
+  release:
+    types: [published]
   workflow_dispatch:
-  push:
-    tags:
-      - 'v*'
 
 permissions:
   contents: read
@@ -16,7 +20,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+            platform: linux-x64
+          - os: macos-latest
+            platform: macos-arm64
+          - os: windows-latest
+            platform: windows-x64
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
@@ -29,35 +39,63 @@ jobs:
           sudo apt-get install -y libegl1 libxkbcommon0 libgl1
       - name: Install dependencies
         run: uv sync --locked --extra gui --group package
+      - name: Determine version
+        id: version
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          project_version=$(uv run --no-sync python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          if [ "$EVENT_NAME" = "release" ]; then
+            # Guard against releasing the wrong commit: the release tag must match
+            # the version in pyproject.toml (with or without a leading "v").
+            if [ "${RELEASE_TAG#v}" != "$project_version" ]; then
+              echo "::error::Release tag '$RELEASE_TAG' does not match pyproject.toml version '$project_version'. Bump the version or fix the tag."
+              exit 1
+            fi
+            version=$RELEASE_TAG
+          else
+            version="${project_version}-dev.${RUN_NUMBER}-${SHA:0:7}"
+          fi
+          # Keep the label safe for file names.
+          version=$(printf '%s' "$version" | tr -c 'A-Za-z0-9._-' '-')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "asset_base=ypso-keys-$version-${{ matrix.platform }}" >> "$GITHUB_OUTPUT"
+          echo "Packaging version: $version"
       - name: Build app
         run: uv run --extra gui --group package python scripts/build_app.py
         env:
           QT_QPA_PLATFORM: offscreen
-      # TODO(signing): Windows Authenticode signing goes here, before upload.
+      # TODO(signing): Windows Authenticode signing goes here, before packaging.
       # Needs repository secrets WINDOWS_CERTIFICATE (base64 .pfx),
       # WINDOWS_CERTIFICATE_PASSWORD and optionally WINDOWS_TIMESTAMP_URL.
       # Sign dist/ypso-keys/ypso-keys.exe (and any bundled native binaries)
-      # with signtool before the artifact is uploaded.
+      # with signtool before the archive is created.
       # TODO(signing): macOS Developer ID signing and notarization go here,
-      # before upload. Needs repository secrets MACOS_CERTIFICATE (base64 .p12),
+      # before packaging. Needs repository secrets MACOS_CERTIFICATE (base64 .p12),
       # MACOS_CERTIFICATE_PASSWORD, MACOS_KEYCHAIN_PASSWORD, APPLE_ID,
       # APPLE_TEAM_ID and APPLE_APP_SPECIFIC_PASSWORD. Import the certificate,
       # codesign --deep --force --options runtime dist/ypso-keys.app, then
-      # xcrun notarytool submit --wait and xcrun stapler staple the bundle.
-      # Windows and macOS artifacts are unsigned until this is implemented.
+      # xcrun notarytool submit --wait and xcrun stapler staple the bundle
+      # (and notarize/staple the .dmg too once it is signed).
+      # Windows and macOS archives are unsigned until this is implemented.
       - name: Smoke test frozen worker (Unix)
         if: runner.os != 'Windows'
         shell: bash
         run: |
           set +e
           bin=dist/ypso-keys/ypso-keys
-          if [ ! -x "$bin" ]; then
+          if [ "$RUNNER_OS" = "macOS" ]; then
             bin=dist/ypso-keys.app/Contents/MacOS/ypso-keys
           fi
           output=$(printf '{}' | "$bin" --ypso-keys-worker)
           status=$?
           set -e
-          echo "exit=$status output=$output"
+          echo "bin=$bin exit=$status output=$output"
           test "$status" -eq 1
           test "$output" = '{"ok": false, "code": "KeyError"}'
       - name: Smoke test frozen worker (Windows)
@@ -78,9 +116,129 @@ jobs:
           Write-Host "exit=$($process.ExitCode) output=$output"
           if ($process.ExitCode -ne 1) { throw "expected exit code 1, got $($process.ExitCode)" }
           if ($output -ne '{"ok": false, "code": "KeyError"}') { throw "unexpected output: $output" }
-      - name: Upload app artifact
+
+      - name: Package Linux archive
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          ASSET_BASE: ${{ steps.version.outputs.asset_base }}
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          archive="release/$ASSET_BASE.tar.gz"
+          # tar keeps the executable bits that GitHub's artifact zip would drop.
+          tar -czf "$archive" -C dist ypso-keys
+          # Verify: extract and check the launcher is still executable.
+          check=$(mktemp -d)
+          tar -xzf "$archive" -C "$check"
+          test -x "$check/ypso-keys/ypso-keys"
+          ls -l release
+
+      - name: Package macOS disk image
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          ASSET_BASE: ${{ steps.version.outputs.asset_base }}
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          dmg="release/$ASSET_BASE.dmg"
+          # Disk image layout: the app plus an Applications shortcut to drag it onto.
+          staging=$(mktemp -d)
+          ditto dist/ypso-keys.app "$staging/ypso-keys.app"
+          ln -s /Applications "$staging/Applications"
+          # hdiutil occasionally fails on hosted runners with "Resource busy"; retry.
+          for attempt in 1 2 3 4 5; do
+            if hdiutil create -volname "ypso-keys" -srcfolder "$staging" \
+                -fs HFS+ -format UDZO -ov "$dmg"; then
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "::error::hdiutil create failed after $attempt attempts"
+              exit 1
+            fi
+            echo "hdiutil create failed (attempt $attempt), retrying"
+            sleep $((attempt * 5))
+          done
+          # Verify: mount the image read-only and run the frozen worker from it.
+          hdiutil verify "$dmg"
+          mount_dir=$(mktemp -d)
+          hdiutil attach "$dmg" -readonly -nobrowse -noautoopen -mountpoint "$mount_dir"
+          trap 'hdiutil detach "$mount_dir" -force || true' EXIT
+          bin="$mount_dir/ypso-keys.app/Contents/MacOS/ypso-keys"
+          test -x "$bin"
+          test -L "$mount_dir/Applications"
+          set +e
+          output=$(printf '{}' | "$bin" --ypso-keys-worker)
+          status=$?
+          set -e
+          echo "dmg worker exit=$status output=$output"
+          test "$status" -eq 1
+          test "$output" = '{"ok": false, "code": "KeyError"}'
+          ls -l release
+
+      - name: Package Windows archive
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          ASSET_BASE: ${{ steps.version.outputs.asset_base }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          $archive = Join-Path (Resolve-Path release).Path "$env:ASSET_BASE.zip"
+          # The zip contains a top-level ypso-keys\ folder with ypso-keys.exe inside.
+          Push-Location dist
+          try {
+            7z a -tzip -mx=9 $archive ypso-keys | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "7z failed with exit code $LASTEXITCODE" }
+          } finally {
+            Pop-Location
+          }
+          # Verify: the executable sits at ypso-keys/ypso-keys.exe in the archive.
+          $check = Join-Path $env:RUNNER_TEMP 'zip-check'
+          Expand-Archive -Path $archive -DestinationPath $check -Force
+          if (-not (Test-Path (Join-Path $check 'ypso-keys\ypso-keys.exe'))) {
+            throw "ypso-keys\ypso-keys.exe missing from $archive"
+          }
+          Get-ChildItem release
+
+      - name: Upload packaged archive
         uses: actions/upload-artifact@v7
         with:
-          name: ypso-keys-${{ runner.os }}
-          path: dist/
+          name: package-${{ matrix.platform }}
+          path: release/
           if-no-files-found: error
+          # The archives are already compressed.
+          compression-level: 0
+
+  publish:
+    name: publish to release
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download packaged archives
+        uses: actions/download-artifact@v7
+        with:
+          pattern: package-*
+          path: release
+          merge-multiple: true
+      - name: Generate SHA256SUMS.txt
+        working-directory: release
+        run: |
+          set -euo pipefail
+          ls -l
+          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 3
+          sha256sum -- * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Upload assets to the release
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" --clobber ./*

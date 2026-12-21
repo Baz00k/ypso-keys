@@ -72,15 +72,52 @@ Users install Android SDK Platform-Tools (or Android Studio) or set `YPSO_KEYS_A
 Likewise `frida-server` for the phone is downloaded at runtime with pinned checksums,
 not bundled.
 
-## CI builds
+## Publishing a release
 
-[`.github/workflows/package.yml`](../.github/workflows/package.yml) runs on manual
-`workflow_dispatch` and on `v*` tags. It builds on `ubuntu-latest`, `macos-latest` and
-`windows-latest` with Python 3.13, runs the frozen worker smoke test, and uploads
-`dist/` as an artifact named `ypso-keys-<OS>` (GitHub zips the artifact). It does not
-create GitHub releases. Note that GitHub's zip artifacts do not preserve executable
-bits, so a downloaded Linux/macOS artifact may need `chmod +x` or repackaging before
-double-clicking.
+Releases are created from a GitHub Release, not by pushing a tag. Pushing a `v*` tag
+on its own builds and publishes nothing.
+
+1. Bump `version` in `pyproject.toml`, merge it, and wait for CI to pass.
+2. On GitHub, open **Releases → Draft a new release**. Choose or create the tag there
+   (for example `v0.3.0`, targeting the commit you want), write the release notes, and
+   click **Publish release**. Saving a draft does not start a build.
+3. Publishing triggers [`.github/workflows/package.yml`](../.github/workflows/package.yml).
+   It checks that the tag matches the `pyproject.toml` version (`v0.3.0` or `0.3.0` for
+   version `0.3.0`) and fails without uploading anything if it does not.
+4. It builds on `ubuntu-latest`, `macos-latest` and `windows-latest` with Python 3.13,
+   runs the frozen worker smoke test, packages each build, and then the `publish` job
+   attaches the archives and a `SHA256SUMS.txt` to the release with
+   `gh release upload --clobber`. Re-running the workflow replaces the assets.
+
+Only the `publish` job gets `contents: write`; everything else runs with read-only
+permissions.
+
+Release assets (`<version>` is the release tag):
+
+| OS | Asset | What the user does |
+| --- | --- | --- |
+| Windows x64 | `ypso-keys-<version>-windows-x64.zip` | Extract, open the `ypso-keys` folder, run `ypso-keys.exe` |
+| macOS (Apple silicon) | `ypso-keys-<version>-macos-arm64.dmg` | Open, drag `ypso-keys.app` to Applications, open it |
+| Linux x64 | `ypso-keys-<version>-linux-x64.tar.gz` | `tar -xzf`, run `ypso-keys/ypso-keys` |
+
+The Linux `.tar.gz` and the macOS `.dmg` keep executable bits and the `.app` bundle's
+symlinks, which GitHub's artifact zips do not. The workflow checks each archive after
+creating it: the Linux archive is extracted and its launcher must still be executable,
+the disk image is verified, mounted read-only and the worker smoke test is run from it,
+and the Windows zip must contain `ypso-keys/ypso-keys.exe`. The macOS build targets
+the Apple silicon `macos-latest` runner; there is no Intel macOS build.
+
+Users can check a download with `sha256sum -c SHA256SUMS.txt --ignore-missing`
+(macOS: `shasum -a 256 -c SHA256SUMS.txt --ignore-missing`; Windows:
+`Get-FileHash <file>` and compare).
+
+## Test builds
+
+Run the `package` workflow from the **Actions** tab (`workflow_dispatch`). It does the
+same build, smoke test and packaging, labels the archives
+`<pyproject version>-dev.<run number>-<short sha>`, and uploads them only as workflow
+artifacts named `package-<platform>` (each wraps the archive in GitHub's own zip;
+unzip it to get the `.tar.gz`/`.dmg`/`.zip`). Nothing is published to a release.
 
 ## Signing TODOs
 

@@ -18,8 +18,9 @@ The goal is that an average user copies a key with a few clicks, never touching 
 
 1. **Devices** — a refreshable list from `list_devices(details=True)`. The user assigns two roles, source and target (which may be the same device). Show what USB debugging / root prompts to approve.
 2. **Check** — run `check_source` and `check_target` on a worker thread; render `ready` and the `next_steps` list. Offer an **Install frida-server** button wired to `install_frida` when `frida_version_match` is false.
-3. **Transfer** — one button calling `api.transfer`, with a progress bar driven by the stage callback. On success show the import steps (`result["aaps_import"]`) and a **Remove copy from phone** button wired to `api.remove_copy(target, result["remote_path"])`.
-4. **Advanced** (optional) — explicit `frida_server` path, `--expect-pump`, custom profile, custom state/Download folders.
+3. **Prepare pump** — before extraction, tell the user to stop AndroidAPS from connecting to the pump, keep the source phone online with device-level Play Integrity, and connect the pump in the mylife App so it performs the key exchange. Require checking "I have connected my pump in the mylife App" before Next.
+4. **Transfer** — one button calling `api.transfer`, with a progress bar driven by the stage callback. On success show the import steps (`result["aaps_import"]`) and a **Remove copy from phone** button wired to `api.remove_copy(target, result["remote_path"])`.
+5. **Advanced** (optional) — explicit `frida_server` path, `--expect-pump`, custom profile, custom state/Download folders.
 
 ## Rules a front end must keep
 

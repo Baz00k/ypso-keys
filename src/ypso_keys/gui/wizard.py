@@ -22,6 +22,7 @@ from .pages import (
     CheckPage,
     DonePage,
     PhonesPage,
+    PreparePumpPage,
     TransferPage,
     WelcomePage,
     WizardPage,
@@ -67,12 +68,14 @@ class Wizard(QMainWindow):
         self.welcome_page = WelcomePage(self)
         self.phones_page = PhonesPage(self)
         self.check_page = CheckPage(self)
+        self.prepare_pump_page = PreparePumpPage(self)
         self.transfer_page = TransferPage(self)
         self.done_page = DonePage(self)
         for page in (
             self.welcome_page,
             self.phones_page,
             self.check_page,
+            self.prepare_pump_page,
             self.transfer_page,
             self.done_page,
         ):
@@ -236,6 +239,7 @@ class Wizard(QMainWindow):
         self.result = None
         self.phones_page.reset()
         self.check_page.reset()
+        self.prepare_pump_page.reset()
         self.transfer_page.reset()
         self.done_page.reset()
         self.go_to(0)

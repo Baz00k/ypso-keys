@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, cast
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QStandardItemModel
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QFormLayout,
     QHBoxLayout,
@@ -193,19 +194,16 @@ class WelcomePage(WizardPage):
         section.setObjectName("sectionLabel")
         card_layout.addWidget(section)
         needed = QLabel(
-            "•  A rooted phone with the mylife App, signed in to your pump\n"
-            "•  A phone with AndroidAPS and the YpsoPump driver — can be the same phone\n"
-            "•  A USB cable, with USB debugging turned on",
+            "•  A rooted phone with the mylife App, at least device-level Play Integrity, "
+            "and your pump connected in the mylife App\n"
+            "•  A phone with AndroidAPS and the YpsoPump driver (can be the same phone)\n"
+            "•  USB debugging turned on on the phone(s) and a USB cable\n"
+            "•  An internet connection",
             card,
         )
         needed.setWordWrap(True)
         card_layout.addWidget(needed)
         layout.addWidget(card)
-
-        internet = QLabel("Only installing Frida uses the internet.", self)
-        internet.setObjectName("pageSubtitle")
-        internet.setWordWrap(True)
-        layout.addWidget(internet)
 
         self.errors = ErrorArea(self)
         layout.addWidget(self.errors)
@@ -768,15 +766,13 @@ class CheckPage(WizardPage):
             done_bytes = done if isinstance(done, int) else None
             total_bytes = total if isinstance(total, int) else None
             if done_bytes is not None and total_bytes is not None and total_bytes > 0:
-                self.install_progress.setRange(0, total_bytes)
-                self.install_progress.setValue(done_bytes)
-                self.status_label.setText(f"{text}: {done_bytes:,} of {total_bytes:,} bytes")
+                pct = min(100, max(0, int(done_bytes * 100 / total_bytes)))
+                self.install_progress.setRange(0, 100)
+                self.install_progress.setValue(pct)
+                self.status_label.setText(f"{text}: {pct}%")
             else:
                 self.install_progress.setRange(0, 0)
-                if done_bytes is not None:
-                    self.status_label.setText(f"{text}: {done_bytes:,} bytes")
-                else:
-                    self.status_label.setText(text)
+                self.status_label.setText(text)
             return
         self.install_progress.setRange(0, 0)
         self.status_label.setText(text)
@@ -887,6 +883,57 @@ class CheckPage(WizardPage):
         self.status_label.setText(FINISHING_TEXT)
 
 
+class PreparePumpPage(WizardPage):
+    def __init__(self, wizard: Wizard) -> None:
+        super().__init__(wizard)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(28, 28, 28, 20)
+        layout.setSpacing(14)
+        layout.addWidget(_heading("Prepare the pump in the mylife App"))
+        layout.addWidget(
+            _subtitle(
+                "The mylife App needs to connect to your pump first to obtain a key before "
+                "key extraction can work."
+            )
+        )
+
+        card = QWidget(self)
+        card.setObjectName("card")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(18, 16, 18, 16)
+        card_layout.setSpacing(8)
+        section = QLabel("Steps", card)
+        section.setObjectName("sectionLabel")
+        card_layout.addWidget(section)
+        steps = QLabel(
+            "1.  If you use AndroidAPS, stop it from connecting to your pump first "
+            "(for example, turn off Bluetooth on the AAPS phone or force-stop AAPS).\n"
+            "2.  Make sure the source phone has an active internet connection and at least "
+            "device-level Play Integrity.\n"
+            "3.  Open the mylife App on the source phone and connect your pump (ideally right "
+            "before extraction) so the app performs the key exchange and obtains a key.",
+            card,
+        )
+        steps.setObjectName("stepsLabel")
+        steps.setWordWrap(True)
+        card_layout.addWidget(steps)
+        layout.addWidget(card)
+
+        self.confirm_checkbox = QCheckBox("I have connected my pump in the mylife App", self)
+        self.confirm_checkbox.toggled.connect(self._confirmation_toggled)
+        layout.addWidget(self.confirm_checkbox)
+        layout.addStretch(1)
+
+    def _confirmation_toggled(self, _checked: bool = False) -> None:
+        self.wizard.nav_changed()
+
+    def can_go_next(self) -> bool:
+        return self.confirm_checkbox.isChecked()
+
+    def reset(self) -> None:
+        self.confirm_checkbox.setChecked(False)
+
+
 class TransferPage(WizardPage):
     def __init__(self, wizard: Wizard) -> None:
         super().__init__(wizard)
@@ -924,11 +971,7 @@ class TransferPage(WizardPage):
             summary_box.addWidget(label)
         layout.addWidget(summary_card)
 
-        note = QLabel(
-            "Keep both phones unlocked and connected. Cancel is always safe — the source "
-            "phone is put back first.",
-            self,
-        )
+        note = QLabel("Keep both phones unlocked and connected.", self)
         note.setObjectName("pageSubtitle")
         note.setWordWrap(True)
         layout.addWidget(note)
@@ -950,6 +993,7 @@ class TransferPage(WizardPage):
         self.progress_bar.setObjectName("transferProgress")
         self.progress_bar.setRange(0, len(TRANSFER_STAGES))
         self.progress_bar.setValue(0)
+        self.progress_bar.hide()
         layout.addWidget(self.progress_bar)
 
         self.status_label = QLabel("Press Start to begin.", self)
@@ -985,6 +1029,7 @@ class TransferPage(WizardPage):
         self.cancel_button.setEnabled(False)
         self.progress_bar.setRange(0, len(TRANSFER_STAGES))
         self.progress_bar.setValue(0)
+        self.progress_bar.hide()
         self.status_label.setText("Press Start to begin.")
         self._refresh_summary()
 
@@ -1005,6 +1050,7 @@ class TransferPage(WizardPage):
         self.cancel_button.setEnabled(True)
         self.progress_bar.setRange(0, len(TRANSFER_STAGES))
         self.progress_bar.setValue(0)
+        self.progress_bar.show()
         self.status_label.setText("Starting…")
 
         def work(report: ProgressCallback) -> Any:
@@ -1028,6 +1074,7 @@ class TransferPage(WizardPage):
         if not started:
             self._token = None
             self.cancel_button.hide()
+            self.progress_bar.hide()
             self.start_button.setEnabled(True)
             self.errors.set_controls_enabled(True)
 
@@ -1052,7 +1099,7 @@ class TransferPage(WizardPage):
     def _on_transfer_error(self, code: str) -> None:
         self.cancel_button.hide()
         self.errors.show_error(code)
-        self.status_label.setText(messages.error_text(code))
+        self.status_label.clear()
 
     def _on_transfer_done(self) -> None:
         self._token = None
@@ -1116,6 +1163,7 @@ class TransferPage(WizardPage):
         self.cancel_button.setEnabled(False)
         self.progress_bar.setRange(0, len(TRANSFER_STAGES))
         self.progress_bar.setValue(0)
+        self.progress_bar.hide()
         self.status_label.setText("Press Start to begin.")
 
     def show_finishing(self) -> None:

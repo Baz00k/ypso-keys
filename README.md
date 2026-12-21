@@ -6,9 +6,28 @@ A tool that copies the session key of a YpsoPump from the mylife App on a rooted
 
 Only the mylife App is supported (version 2.6.1.001 on Android 15 is the one verified). CamAPS is not supported.
 
+## Download the desktop app
+
+Ready-to-run builds are attached to each [GitHub Release](../../releases/latest). They include everything the app needs, so you do not install Python or anything else from this project.
+
+| System | Download | Run |
+| --- | --- | --- |
+| Windows 10/11 (64-bit) | `ypso-keys-VERSION-windows-x64.zip` | Extract it, open the `ypso-keys` folder, double-click `ypso-keys.exe`. |
+| macOS (Apple silicon) | `ypso-keys-VERSION-macos-arm64.dmg` | Open it, drag `ypso-keys` to Applications, open it from there. |
+| Linux (64-bit) | `ypso-keys-VERSION-linux-x64.tar.gz` | `tar -xzf` it, then run `ypso-keys/ypso-keys`. |
+
+Keep the extracted folder together; the program needs the files next to it. `SHA256SUMS.txt` on the release lists checksums if you want to verify the download.
+
+Two things to know:
+
+- You still need Android platform-tools (`adb`) on the computer. It is not bundled. Install [SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) or Android Studio; the app looks on your `PATH` and in the usual SDK folders, or you can set `YPSO_KEYS_ADB` to the full path of `adb`.
+- The Windows and macOS builds are not code-signed yet, so the first launch shows a warning. On Windows, SmartScreen: click **More info → Run anyway**. On macOS: try to open the app once, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
+
+The phone requirements below apply to the desktop app as well. The rest of this README covers the command-line tool.
+
 ## What you need
 
-- A computer running Windows, macOS or Linux, with Python 3.11 or newer and Android platform-tools (`adb`, the program that lets the computer control a phone over USB). The tool finds `adb` on your `PATH` or in the usual Android SDK folders; otherwise set `YPSO_KEYS_ADB` to its full path.
+- A computer running Windows, macOS or Linux, with Android platform-tools (`adb`, the program that lets the computer control a phone over USB). The tool finds `adb` on your `PATH` or in the usual Android SDK folders; otherwise set `YPSO_KEYS_ADB` to its full path. The command-line tool also needs Python 3.11 or newer; the desktop app does not.
 - A rooted Android phone, called the source, with the mylife App installed and signed in. Magisk, KernelSU, APatch, `adb root` builds and emulator `su` all work. With Magisk or KernelSU, allow root for **Shell** when the phone asks.
 - A phone running AAPS with the YpsoPump driver, called the target. It needs neither root nor a debuggable build. It can be the same phone as the source.
 - Internet access once, so the tool can download the matching `frida-server` (the helper it runs on the source phone). The download is checked against a pinned checksum.
