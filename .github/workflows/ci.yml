@@ -25,12 +25,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libegl1 libxkbcommon0 libgl1
-      - name: Sync with GUI test dependencies (Linux)
-        if: runner.os == 'Linux'
-        run: uv sync --locked --extra gui --group gui-dev
-      - name: Sync (other platforms)
-        if: runner.os != 'Linux'
-        run: uv sync --locked
+      # The GUI ships on every platform; install it everywhere so tests and mypy see the
+      # real PySide6 types (offscreen needs no display). Qt's offscreen plugin is bundled.
+      - run: uv sync --locked --extra gui --group gui-dev
       - run: uv run --no-sync pytest -q
         env:
           QT_QPA_PLATFORM: offscreen
