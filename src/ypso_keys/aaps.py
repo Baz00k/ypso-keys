@@ -90,7 +90,62 @@ def push_session(adb: Adb, data: bytes, name: str, remote_dir: str = DOWNLOADS) 
             raise ToolError(
                 "transfer_verification", "The copied file differs; delete it and try again."
             )
+        media_scan(adb, remote)
     return remote
+
+
+def media_scan(adb: Adb, remote: str) -> None:
+    """Ask MediaStore to index (or forget) a shared file so pickers list it promptly.
+
+    Files pushed over ADB are not indexed until the next scan, and some phones'
+    Downloads view only lists indexed files. Best effort: failure is not an error.
+    """
+    try:
+        adb.shell(
+            "am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "
+            + shlex.quote("file://" + remote)
+        )
+    except ToolError:
+        pass
+
+
+def remove_pushed(adb: Adb, remote: str) -> bool:
+    """Delete a session copy that push_session placed in shared storage.
+
+    Only ``*.session.json`` files directly inside an allowed folder are touched.
+    Returns False if the file was already gone.
+    """
+    base, _, name = remote.rpartition("/")
+    if (
+        not REMOTE_DIR.fullmatch(base or "/")
+        or ".." in base.split("/")
+        or not base.strip("/")
+        or not REMOTE_NAME.fullmatch(name)
+        or not name.endswith(".session.json")
+    ):
+        raise ToolError(
+            "invalid_remote_name", "Only a pushed .session.json file can be removed this way."
+        )
+    quoted = shlex.quote(remote)
+    with device_lock(adb.serial):
+        adb.ready()
+        if adb.shell(f"if test -e {quoted}; then echo yes; fi").strip() != b"yes":
+            return False
+        adb.shell(f"rm -f {quoted}")
+        if adb.shell(f"if test -e {quoted}; then echo yes; fi").strip() == b"yes":
+            raise ToolError("remove_failed", "Could not delete the session copy on the phone.")
+        media_scan(adb, remote)
+    return True
+
+
+def aaps_version(adb: Adb, package: str = DEFAULT_PACKAGE) -> str | None:
+    """versionName of the installed AAPS build, or None if it is not installed."""
+    try:
+        output = adb.shell(f"dumpsys package {shlex.quote(package)}").decode(errors="replace")
+    except ToolError:
+        return None
+    match = re.search(r"^\s*versionName=([A-Za-z0-9_.+-]{1,64})\s*$", output, re.M)
+    return match[1] if match else None
 
 
 def import_ready(adb: Adb, package: str = DEFAULT_PACKAGE, remote_dir: str = DOWNLOADS) -> bool:

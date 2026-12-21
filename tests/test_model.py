@@ -81,9 +81,30 @@ def test_round_trip_and_redaction(session):
         "pump",
         "key_fingerprint",
         "created_at",
+        "expires_at",
         "captured_at",
         "source",
+        "aaps_identity_ok",
     }
+    assert session.summary()["expires_at"] == "2026-01-29T00:00:00Z"
+    assert session.aaps_identity_ok
+
+
+@pytest.mark.parametrize(
+    "serial, mac, expected",
+    [
+        ("10175983", "EC:2A:F0:02:AF:6F", True),
+        ("10175983", "ec:2a:f0:02:af:6f", True),
+        ("10000000", "EC:2A:F0:00:00:00", True),
+        ("10175983", "EC:2A:F0:02:AF:70", False),
+        ("12345678", "AA:BB:CC:DD:EE:FF", False),
+        ("1017598", "EC:2A:F0:02:AF:6F", False),
+    ],
+)
+def test_aaps_identity_rule_matches_driver(serial, mac, expected):
+    from ypso_keys.model import aaps_identity_ok
+
+    assert aaps_identity_ok(serial, mac) is expected
 
 
 @pytest.mark.parametrize(
