@@ -6,7 +6,11 @@
   var __getProtoOf = Object.getPrototypeOf;
   var __hasOwnProp = Object.prototype.hasOwnProperty;
   var __commonJS = (cb, mod) => function __require() {
-    return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+    try {
+      return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+    } catch (e) {
+      throw mod = 0, e;
+    }
   };
   var __export = (target, all) => {
     for (var name in all)
@@ -1827,6 +1831,7 @@
     getArtMethodSpec: () => getArtMethodSpec,
     getArtThreadFromEnv: () => getArtThreadFromEnv,
     getArtThreadSpec: () => getArtThreadSpec,
+    isMethodDeoptimized: () => isMethodDeoptimized,
     makeArtClassLoaderVisitor: () => makeArtClassLoaderVisitor,
     makeArtClassVisitor: () => makeArtClassVisitor,
     makeMethodMangler: () => makeMethodMangler,
@@ -3012,6 +3017,7 @@
   var artController = null;
   var inlineHooks = [];
   var patchedClasses = /* @__PURE__ */ new Map();
+  var linearAllocClones = /* @__PURE__ */ new Map();
   var artQuickInterceptors = [];
   var thunkPage = null;
   var thunkOffset = 0;
@@ -3163,6 +3169,7 @@
             return clone(thisPtr, threadPtr, numTargetBytes);
           };
         },
+        _ZN3art7Runtime22CreateCalleeSaveMethodEv: ["art::Runtime::CreateCalleeSaveMethod", "pointer", ["pointer"]],
         _ZN3art3Dbg14SetJdwpAllowedEb: ["art::Dbg::SetJdwpAllowed", "void", ["bool"]],
         _ZN3art3Dbg13ConfigureJdwpERKNS_4JDWP11JdwpOptionsE: ["art::Dbg::ConfigureJdwp", "void", ["pointer"]],
         _ZN3art31InternalDebuggerControlCallback13StartDebuggerEv: ["art::InternalDebuggerControlCallback::StartDebugger", "void", ["pointer"]],
@@ -3182,6 +3189,7 @@
         },
         _ZN3art7Runtime19DeoptimizeBootImageEv: ["art::Runtime::DeoptimizeBootImage", "void", ["pointer"]],
         _ZN3art15instrumentation15Instrumentation10DeoptimizeEPNS_9ArtMethodE: ["art::Instrumentation::Deoptimize", "void", ["pointer", "pointer"]],
+        _ZN3art15instrumentation15Instrumentation13IsDeoptimizedEPNS_9ArtMethodE: ["art::Instrumentation::IsDeoptimized", "bool", ["pointer", "pointer"]],
         // Android >= 11
         _ZN3art3jni12JniIdManager14DecodeMethodIdEP10_jmethodID: ["art::jni::JniIdManager::DecodeMethodId", "pointer", ["pointer", "pointer"]],
         _ZN3art3jni12JniIdManager13DecodeFieldIdEP9_jfieldID: ["art::jni::JniIdManager::DecodeFieldId", "pointer", ["pointer", "pointer"]],
@@ -3194,6 +3202,9 @@
         },
         _ZN3art3Dbg15gDebuggerActiveE: function(address) {
           this.isDebuggerActive = () => !!address.readU8();
+        },
+        _ZN3art15gUseUserfaultfdE: function(address) {
+          this.isUserfaultfdGcActive = !!address.readU8();
         }
       },
       optionals: /* @__PURE__ */ new Set([
@@ -3212,6 +3223,7 @@
         "_ZN3art6mirror6Object5CloneEPNS_6ThreadE",
         "_ZN3art6mirror6Object5CloneEPNS_6ThreadEm",
         "_ZN3art6mirror6Object5CloneEPNS_6ThreadEj",
+        "_ZN3art7Runtime22CreateCalleeSaveMethodEv",
         "_ZN3art22IndirectReferenceTable3AddEjPNS_6mirror6ObjectE",
         "_ZN3art22IndirectReferenceTable3AddENS_15IRTSegmentStateENS_6ObjPtrINS_6mirror6ObjectEEE",
         "_ZN3art2gc4Heap12VisitObjectsEPFvPNS_6mirror6ObjectEPvES5_",
@@ -3232,11 +3244,13 @@
         "_ZN3art3Dbg13ConfigureJdwpERKNS_4JDWP11JdwpOptionsE",
         "_ZN3art31InternalDebuggerControlCallback13StartDebuggerEv",
         "_ZN3art3Dbg15gDebuggerActiveE",
+        "_ZN3art15gUseUserfaultfdE",
         "_ZN3art15instrumentation15Instrumentation20EnableDeoptimizationEv",
         "_ZN3art15instrumentation15Instrumentation20DeoptimizeEverythingEPKc",
         "_ZN3art15instrumentation15Instrumentation20DeoptimizeEverythingEv",
         "_ZN3art7Runtime19DeoptimizeBootImageEv",
         "_ZN3art15instrumentation15Instrumentation10DeoptimizeEPNS_9ArtMethodE",
+        "_ZN3art15instrumentation15Instrumentation13IsDeoptimizedEPNS_9ArtMethodE",
         "_ZN3art3Dbg9StartJdwpEv",
         "_ZN3art3Dbg8GoActiveEv",
         "_ZN3art3Dbg21RequestDeoptimizationERKNS_21DeoptimizationRequestE",
@@ -3393,7 +3407,7 @@
         ["pointer", "pointer", "pointer"]
       );
       const errorPtr = Memory.alloc(pointerSize5);
-      const success = ensurePluginLoaded(runtime2, Memory.allocUtf8String("libopenjdkjvmti.so"), errorPtr);
+      const success = withoutDebuggableTransition(() => ensurePluginLoaded(runtime2, Memory.allocUtf8String("libopenjdkjvmti.so"), errorPtr));
       if (!success) {
         return;
       }
@@ -3412,12 +3426,41 @@
     });
     return env;
   }
+  function withoutDebuggableTransition(loadPlugin) {
+    let finishSetup = null;
+    const skipFinishSetup = new NativeCallback(() => {
+    }, "void", ["pointer"]);
+    const dlsymListener = Interceptor.attach(Process.getModuleByName("libdl.so").getExportByName("dlsym"), {
+      onEnter(args) {
+        this.isPluginInitializer = args[1].readCString() === "ArtPlugin_Initialize";
+      },
+      onLeave() {
+        if (!this.isPluginInitializer) {
+          return;
+        }
+        finishSetup = Process.getModuleByName("libopenjdkjvmti.so").findExportByName("_ZN12openjdkjvmti12DeoptManager11FinishSetupEv");
+        if (finishSetup !== null) {
+          Interceptor.replace(finishSetup, skipFinishSetup);
+        }
+      }
+    });
+    try {
+      return loadPlugin();
+    } finally {
+      dlsymListener.detach();
+      if (finishSetup !== null) {
+        Interceptor.revert(finishSetup);
+      }
+      Interceptor.flush();
+    }
+  }
   function ensureClassInitialized(env, classRef) {
     const api2 = getApi();
     if (api2.flavor !== "art") {
       return;
     }
-    env.getClassName(classRef);
+    env.getFieldId(classRef, "x", "Z");
+    env.exceptionClear();
   }
   function getArtVMSpec(api2) {
     return {
@@ -3863,7 +3906,7 @@
       const apiLevel = getAndroidApiLevel();
       const entrypointFieldSize = apiLevel <= 21 ? 8 : pointerSize5;
       const expectedAccessFlags = kAccPublic | kAccStatic | kAccFinal | kAccNative;
-      const relevantAccessFlagsMask = ~(kAccFastInterpreterToInterpreterInvoke | kAccPublicApi | kAccNterpInvokeFastPathFlag) >>> 0;
+      const relevantAccessFlagsMask = ~(kAccFastInterpreterToInterpreterInvoke | kAccPublicApi | kAccNterpInvokeFastPathFlag | kAccNterpEntryPointFastPathFlag) >>> 0;
       let jniCodeOffset = null;
       let accessFlagsOffset = null;
       let remaining = 2;
@@ -6193,7 +6236,25 @@ std_string_get_data (StdString * str)
       const thread = api2["art::Thread::CurrentFromGdb"]();
       return api2["art::mirror::Object::Clone"](method, thread);
     }
+    if (api2.isUserfaultfdGcActive) {
+      return cloneArtMethodInLinearAlloc(method, vm3);
+    }
     return Memory.dup(method, getArtMethodSpec(vm3).size);
+  }
+  function cloneArtMethodInLinearAlloc(method, vm3) {
+    const key = method.toString();
+    let clone = linearAllocClones.get(key);
+    if (clone === void 0) {
+      const api2 = getApi();
+      vm3.perform((env) => {
+        withRunnableArtThread(vm3, env, () => {
+          clone = api2["art::Runtime::CreateCalleeSaveMethod"](api2.artRuntime);
+          Memory.copy(clone, method, getArtMethodSpec(vm3).size);
+        });
+      });
+      linearAllocClones.set(key, clone);
+    }
+    return clone;
   }
   function deoptimizeMethod(vm3, env, method) {
     requestDeoptimization(vm3, env, kSelectiveDeoptimization, method);
@@ -6209,6 +6270,21 @@ std_string_get_data (StdString * str)
     withRunnableArtThread(vm3, env, (thread) => {
       api2["art::Runtime::DeoptimizeBootImage"](api2.artRuntime);
     });
+  }
+  function isMethodDeoptimized(vm3, env, method) {
+    const api2 = getApi();
+    if (getAndroidApiLevel() < 24) {
+      throw new Error("This API is only available on Android >= 7.0");
+    }
+    const instrumentation = api2.artInstrumentation;
+    if (instrumentation === null) {
+      throw new Error("Unable to find Instrumentation class in ART; please file a bug");
+    }
+    let deoptimized = false;
+    withRunnableArtThread(vm3, env, () => {
+      deoptimized = !!api2["art::Instrumentation::IsDeoptimized"](instrumentation, method);
+    });
+    return deoptimized;
   }
   function requestDeoptimization(vm3, env, kind, method) {
     const api2 = getApi();
@@ -6601,7 +6677,16 @@ std_string_get_data (StdString * str)
           reachedEndOfBlock = true;
           break;
         }
-        const insn = Instruction.parse(current);
+        let insn;
+        try {
+          insn = Instruction.parse(current);
+        } catch (e) {
+          if (lastInsn !== null) {
+            reachedEndOfBlock = true;
+            break;
+          }
+          throw e;
+        }
         const { mnemonic } = insn;
         lastInsn = insn;
         const currentAddress = current.and(thumbBitRemovalMask);
@@ -6871,13 +6956,13 @@ std_string_get_data (StdString * str)
     blocksOrdered.splice(blocksOrdered.indexOf(entryBlock), 1);
     blocksOrdered.unshift(entryBlock);
     const writer = new Arm64Writer(buffer, { pc });
-    writer.putBLabel("performTransition");
     const invokeCallback = pc.add(writer.offset);
     writer.putPushAllXRegisters();
     writer.putCallAddressWithArguments(callback, ["x0"]);
     writer.putPopAllXRegisters();
     writer.putRet();
-    writer.putLabel("performTransition");
+    writer.flush();
+    const performEntry = pc.add(writer.offset);
     let foundCore = false;
     let threadReg = null;
     let realImplReg = null;
@@ -6986,7 +7071,7 @@ std_string_get_data (StdString * str)
     if (!foundCore) {
       throwThreadStateTransitionParseError();
     }
-    return new NativeFunction(pc, "void", ["pointer"], nativeFunctionOptions3);
+    return new NativeFunction(performEntry, "void", ["pointer"], nativeFunctionOptions3);
   }
   function throwThreadStateTransitionParseError() {
     throw new Error("Unable to parse ART internals; please file a bug");
@@ -11090,7 +11175,7 @@ std_string_c_str (StdString * self)
   var INSTANCE_FIELD = 2;
   var STRATEGY_VIRTUAL = 1;
   var STRATEGY_DIRECT = 2;
-  var PENDING_USE = Symbol("PENDING_USE");
+  var PENDING_USE = /* @__PURE__ */ Symbol("PENDING_USE");
   var DEFAULT_CACHE_DIR = "/data/local/tmp";
   var {
     getCurrentThreadId,
@@ -11214,93 +11299,93 @@ std_string_c_str (StdString * self)
     _make(name, getClassHandle, env) {
       const C = makeClassWrapperConstructor();
       const proto = Object.create(Wrapper.prototype, {
-        [Symbol.for("n")]: {
+        [/* @__PURE__ */ Symbol.for("n")]: {
           value: name
         },
         $n: {
           get() {
-            return this[Symbol.for("n")];
+            return this[/* @__PURE__ */ Symbol.for("n")];
           }
         },
-        [Symbol.for("C")]: {
+        [/* @__PURE__ */ Symbol.for("C")]: {
           value: C
         },
         $C: {
           get() {
-            return this[Symbol.for("C")];
+            return this[/* @__PURE__ */ Symbol.for("C")];
           }
         },
-        [Symbol.for("w")]: {
+        [/* @__PURE__ */ Symbol.for("w")]: {
           value: null,
           writable: true
         },
         $w: {
           get() {
-            return this[Symbol.for("w")];
+            return this[/* @__PURE__ */ Symbol.for("w")];
           },
           set(val) {
-            this[Symbol.for("w")] = val;
+            this[/* @__PURE__ */ Symbol.for("w")] = val;
           }
         },
-        [Symbol.for("_s")]: {
+        [/* @__PURE__ */ Symbol.for("_s")]: {
           writable: true
         },
         $_s: {
           get() {
-            return this[Symbol.for("_s")];
+            return this[/* @__PURE__ */ Symbol.for("_s")];
           },
           set(val) {
-            this[Symbol.for("_s")] = val;
+            this[/* @__PURE__ */ Symbol.for("_s")] = val;
           }
         },
-        [Symbol.for("c")]: {
+        [/* @__PURE__ */ Symbol.for("c")]: {
           value: [null]
         },
         $c: {
           get() {
-            return this[Symbol.for("c")];
+            return this[/* @__PURE__ */ Symbol.for("c")];
           }
         },
-        [Symbol.for("m")]: {
+        [/* @__PURE__ */ Symbol.for("m")]: {
           value: /* @__PURE__ */ new Map()
         },
         $m: {
           get() {
-            return this[Symbol.for("m")];
+            return this[/* @__PURE__ */ Symbol.for("m")];
           }
         },
-        [Symbol.for("l")]: {
+        [/* @__PURE__ */ Symbol.for("l")]: {
           value: null,
           writable: true
         },
         $l: {
           get() {
-            return this[Symbol.for("l")];
+            return this[/* @__PURE__ */ Symbol.for("l")];
           },
           set(val) {
-            this[Symbol.for("l")] = val;
+            this[/* @__PURE__ */ Symbol.for("l")] = val;
           }
         },
-        [Symbol.for("gch")]: {
+        [/* @__PURE__ */ Symbol.for("gch")]: {
           value: getClassHandle
         },
         $gch: {
           get() {
-            return this[Symbol.for("gch")];
+            return this[/* @__PURE__ */ Symbol.for("gch")];
           }
         },
-        [Symbol.for("f")]: {
+        [/* @__PURE__ */ Symbol.for("f")]: {
           value: this
         },
         $f: {
           get() {
-            return this[Symbol.for("f")];
+            return this[/* @__PURE__ */ Symbol.for("f")];
           }
         }
       });
       C.prototype = proto;
       const classWrapper = new C(null);
-      proto[Symbol.for("w")] = classWrapper;
+      proto[/* @__PURE__ */ Symbol.for("w")] = classWrapper;
       proto.$w = classWrapper;
       const h = classWrapper.$borrowClassHandle(env);
       try {
@@ -11799,7 +11884,7 @@ std_string_c_str (StdString * self)
     }
   };
   Object.defineProperties(Wrapper.prototype, {
-    [Symbol.for("new")]: {
+    [/* @__PURE__ */ Symbol.for("new")]: {
       enumerable: false,
       get() {
         return this.$getCtor("allocAndInit");
@@ -11808,10 +11893,10 @@ std_string_c_str (StdString * self)
     $new: {
       enumerable: true,
       get() {
-        return this[Symbol.for("new")];
+        return this[/* @__PURE__ */ Symbol.for("new")];
       }
     },
-    [Symbol.for("alloc")]: {
+    [/* @__PURE__ */ Symbol.for("alloc")]: {
       enumerable: false,
       value() {
         const env = vm2.getEnv();
@@ -11828,10 +11913,10 @@ std_string_c_str (StdString * self)
     $alloc: {
       enumerable: true,
       get() {
-        return this[Symbol.for("alloc")];
+        return this[/* @__PURE__ */ Symbol.for("alloc")];
       }
     },
-    [Symbol.for("init")]: {
+    [/* @__PURE__ */ Symbol.for("init")]: {
       enumerable: false,
       get() {
         return this.$getCtor("initOnly");
@@ -11840,10 +11925,10 @@ std_string_c_str (StdString * self)
     $init: {
       enumerable: true,
       get() {
-        return this[Symbol.for("init")];
+        return this[/* @__PURE__ */ Symbol.for("init")];
       }
     },
-    [Symbol.for("dispose")]: {
+    [/* @__PURE__ */ Symbol.for("dispose")]: {
       enumerable: false,
       value() {
         const ref = this.$r;
@@ -11859,10 +11944,10 @@ std_string_c_str (StdString * self)
     $dispose: {
       enumerable: true,
       get() {
-        return this[Symbol.for("dispose")];
+        return this[/* @__PURE__ */ Symbol.for("dispose")];
       }
     },
-    [Symbol.for("clone")]: {
+    [/* @__PURE__ */ Symbol.for("clone")]: {
       enumerable: false,
       value(env) {
         const C = this.$C;
@@ -11871,10 +11956,10 @@ std_string_c_str (StdString * self)
     },
     $clone: {
       value(env) {
-        return this[Symbol.for("clone")](env);
+        return this[/* @__PURE__ */ Symbol.for("clone")](env);
       }
     },
-    [Symbol.for("class")]: {
+    [/* @__PURE__ */ Symbol.for("class")]: {
       enumerable: false,
       get() {
         const env = vm2.getEnv();
@@ -11890,10 +11975,10 @@ std_string_c_str (StdString * self)
     class: {
       enumerable: true,
       get() {
-        return this[Symbol.for("class")];
+        return this[/* @__PURE__ */ Symbol.for("class")];
       }
     },
-    [Symbol.for("className")]: {
+    [/* @__PURE__ */ Symbol.for("className")]: {
       enumerable: false,
       get() {
         const handle = this.$h;
@@ -11906,10 +11991,10 @@ std_string_c_str (StdString * self)
     $className: {
       enumerable: true,
       get() {
-        return this[Symbol.for("className")];
+        return this[/* @__PURE__ */ Symbol.for("className")];
       }
     },
-    [Symbol.for("ownMembers")]: {
+    [/* @__PURE__ */ Symbol.for("ownMembers")]: {
       enumerable: false,
       get() {
         const model = this.$l;
@@ -11919,10 +12004,10 @@ std_string_c_str (StdString * self)
     $ownMembers: {
       enumerable: true,
       get() {
-        return this[Symbol.for("ownMembers")];
+        return this[/* @__PURE__ */ Symbol.for("ownMembers")];
       }
     },
-    [Symbol.for("super")]: {
+    [/* @__PURE__ */ Symbol.for("super")]: {
       enumerable: false,
       get() {
         const env = vm2.getEnv();
@@ -11933,10 +12018,10 @@ std_string_c_str (StdString * self)
     $super: {
       enumerable: true,
       get() {
-        return this[Symbol.for("super")];
+        return this[/* @__PURE__ */ Symbol.for("super")];
       }
     },
-    [Symbol.for("s")]: {
+    [/* @__PURE__ */ Symbol.for("s")]: {
       enumerable: false,
       get() {
         const proto = Object.getPrototypeOf(this);
@@ -11975,10 +12060,10 @@ std_string_c_str (StdString * self)
     },
     $s: {
       get() {
-        return this[Symbol.for("s")];
+        return this[/* @__PURE__ */ Symbol.for("s")];
       }
     },
-    [Symbol.for("isSameObject")]: {
+    [/* @__PURE__ */ Symbol.for("isSameObject")]: {
       enumerable: false,
       value(obj) {
         const env = vm2.getEnv();
@@ -11987,10 +12072,10 @@ std_string_c_str (StdString * self)
     },
     $isSameObject: {
       value(obj) {
-        return this[Symbol.for("isSameObject")](obj);
+        return this[/* @__PURE__ */ Symbol.for("isSameObject")](obj);
       }
     },
-    [Symbol.for("getCtor")]: {
+    [/* @__PURE__ */ Symbol.for("getCtor")]: {
       enumerable: false,
       value(type) {
         const slot = this.$c;
@@ -12010,10 +12095,10 @@ std_string_c_str (StdString * self)
     },
     $getCtor: {
       value(type) {
-        return this[Symbol.for("getCtor")](type);
+        return this[/* @__PURE__ */ Symbol.for("getCtor")](type);
       }
     },
-    [Symbol.for("borrowClassHandle")]: {
+    [/* @__PURE__ */ Symbol.for("borrowClassHandle")]: {
       enumerable: false,
       value(env) {
         const className = this.$n;
@@ -12028,10 +12113,10 @@ std_string_c_str (StdString * self)
     },
     $borrowClassHandle: {
       value(env) {
-        return this[Symbol.for("borrowClassHandle")](env);
+        return this[/* @__PURE__ */ Symbol.for("borrowClassHandle")](env);
       }
     },
-    [Symbol.for("copyClassHandle")]: {
+    [/* @__PURE__ */ Symbol.for("copyClassHandle")]: {
       enumerable: false,
       value(env) {
         const h = this.$borrowClassHandle(env);
@@ -12044,10 +12129,10 @@ std_string_c_str (StdString * self)
     },
     $copyClassHandle: {
       value(env) {
-        return this[Symbol.for("copyClassHandle")](env);
+        return this[/* @__PURE__ */ Symbol.for("copyClassHandle")](env);
       }
     },
-    [Symbol.for("getHandle")]: {
+    [/* @__PURE__ */ Symbol.for("getHandle")]: {
       enumerable: false,
       value(env) {
         const handle = this.$h;
@@ -12060,10 +12145,10 @@ std_string_c_str (StdString * self)
     },
     $getHandle: {
       value(env) {
-        return this[Symbol.for("getHandle")](env);
+        return this[/* @__PURE__ */ Symbol.for("getHandle")](env);
       }
     },
-    [Symbol.for("list")]: {
+    [/* @__PURE__ */ Symbol.for("list")]: {
       enumerable: false,
       value() {
         const superWrapper = this.$s;
@@ -12074,10 +12159,10 @@ std_string_c_str (StdString * self)
     },
     $list: {
       get() {
-        return this[Symbol.for("list")];
+        return this[/* @__PURE__ */ Symbol.for("list")];
       }
     },
-    [Symbol.for("has")]: {
+    [/* @__PURE__ */ Symbol.for("has")]: {
       enumerable: false,
       value(member) {
         const members = this.$m;
@@ -12097,10 +12182,10 @@ std_string_c_str (StdString * self)
     },
     $has: {
       value(member) {
-        return this[Symbol.for("has")](member);
+        return this[/* @__PURE__ */ Symbol.for("has")](member);
       }
     },
-    [Symbol.for("find")]: {
+    [/* @__PURE__ */ Symbol.for("find")]: {
       enumerable: false,
       value(member) {
         const members = this.$m;
@@ -12130,10 +12215,10 @@ std_string_c_str (StdString * self)
     },
     $find: {
       value(member) {
-        return this[Symbol.for("find")](member);
+        return this[/* @__PURE__ */ Symbol.for("find")](member);
       }
     },
-    [Symbol.for("toJSON")]: {
+    [/* @__PURE__ */ Symbol.for("toJSON")]: {
       enumerable: false,
       value() {
         const wrapperName = this.$n;
@@ -12150,7 +12235,7 @@ std_string_c_str (StdString * self)
     },
     toJSON: {
       get() {
-        return this[Symbol.for("toJSON")];
+        return this[/* @__PURE__ */ Symbol.for("toJSON")];
       }
     }
   });
@@ -12953,7 +13038,14 @@ std_string_c_str (StdString * self)
 	fieldReturnType: ${this.fieldReturnType},
 	value: ${this.value},
 }`;
-        return multilineString.split("\n").map((l) => l.length > 200 ? l.slice(0, l.indexOf(" ") + 1) + "...," : l).join("\n");
+        return multilineString.split("\n").map((l) => {
+          if (l.length <= 200) {
+            return l;
+          }
+          const spaceIndex = l.indexOf(" ");
+          const cut = spaceIndex === -1 ? 200 : spaceIndex + 1;
+          return l.slice(0, cut) + "...,";
+        }).join("\n");
       }
     }
   });
@@ -13451,6 +13543,22 @@ std_string_c_str (StdString * self)
           }
           return apk;
         };
+        const pollForApplication = () => {
+          runtime2.vm.perform(() => {
+            const app2 = ActivityThread.currentApplication();
+            if (initialized) {
+              return;
+            }
+            if (app2 === null) {
+              setTimeout(pollForApplication, 50);
+              return;
+            }
+            initialized = true;
+            initFactoryFromApplication(factory, app2);
+            runtime2._performPendingVmOps();
+          });
+        };
+        setTimeout(pollForApplication, 50);
       });
     }
     _performPendingVmOps() {
@@ -13511,6 +13619,10 @@ std_string_c_str (StdString * self)
     deoptimizeMethod(method) {
       const { vm: vm3 } = this;
       return deoptimizeMethod(vm3, vm3.getEnv(), method);
+    }
+    isMethodDeoptimized(method) {
+      const { vm: vm3 } = this;
+      return isMethodDeoptimized(vm3, vm3.getEnv(), method);
     }
     _checkAvailable() {
       if (!this.available) {

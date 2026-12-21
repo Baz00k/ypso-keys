@@ -5,9 +5,9 @@
   },
   "dependencies": {
     "buffer": "6.0.3",
-    "frida-java-bridge": "7.0.13"
+    "frida-java-bridge": "7.1.0"
   },
   "devDependencies": {
-    "esbuild": "0.25.12"
+    "esbuild": "0.28.2"
   }
 }
