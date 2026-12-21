@@ -1,0 +1,86 @@
+name: package
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          python-version: '3.13'
+      - name: Install Linux Qt libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libxkbcommon0 libgl1
+      - name: Install dependencies
+        run: uv sync --locked --extra gui --group package
+      - name: Build app
+        run: uv run --extra gui --group package python scripts/build_app.py
+        env:
+          QT_QPA_PLATFORM: offscreen
+      # TODO(signing): Windows Authenticode signing goes here, before upload.
+      # Needs repository secrets WINDOWS_CERTIFICATE (base64 .pfx),
+      # WINDOWS_CERTIFICATE_PASSWORD and optionally WINDOWS_TIMESTAMP_URL.
+      # Sign dist/ypso-keys/ypso-keys.exe (and any bundled native binaries)
+      # with signtool before the artifact is uploaded.
+      # TODO(signing): macOS Developer ID signing and notarization go here,
+      # before upload. Needs repository secrets MACOS_CERTIFICATE (base64 .p12),
+      # MACOS_CERTIFICATE_PASSWORD, MACOS_KEYCHAIN_PASSWORD, APPLE_ID,
+      # APPLE_TEAM_ID and APPLE_APP_SPECIFIC_PASSWORD. Import the certificate,
+      # codesign --deep --force --options runtime dist/ypso-keys.app, then
+      # xcrun notarytool submit --wait and xcrun stapler staple the bundle.
+      # Windows and macOS artifacts are unsigned until this is implemented.
+      - name: Smoke test frozen worker (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set +e
+          bin=dist/ypso-keys/ypso-keys
+          if [ ! -x "$bin" ]; then
+            bin=dist/ypso-keys.app/Contents/MacOS/ypso-keys
+          fi
+          output=$(printf '{}' | "$bin" --ypso-keys-worker)
+          status=$?
+          set -e
+          echo "exit=$status output=$output"
+          test "$status" -eq 1
+          test "$output" = '{"ok": false, "code": "KeyError"}'
+      - name: Smoke test frozen worker (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $psi = [System.Diagnostics.ProcessStartInfo]::new()
+          $psi.FileName = (Resolve-Path "dist\ypso-keys\ypso-keys.exe").Path
+          $psi.ArgumentList.Add("--ypso-keys-worker")
+          $psi.RedirectStandardInput = $true
+          $psi.RedirectStandardOutput = $true
+          $psi.UseShellExecute = $false
+          $process = [System.Diagnostics.Process]::Start($psi)
+          $process.StandardInput.Write("{}")
+          $process.StandardInput.Close()
+          $output = $process.StandardOutput.ReadToEnd().Trim()
+          $process.WaitForExit()
+          Write-Host "exit=$($process.ExitCode) output=$output"
+          if ($process.ExitCode -ne 1) { throw "expected exit code 1, got $($process.ExitCode)" }
+          if ($output -ne '{"ok": false, "code": "KeyError"}') { throw "unexpected output: $output" }
+      - name: Upload app artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ypso-keys-${{ runner.os }}
+          path: dist/
+          if-no-files-found: error

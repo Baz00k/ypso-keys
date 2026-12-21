@@ -72,6 +72,67 @@ def test_worker_error_is_redacted(monkeypatch, capsys):
     assert '"ok": false' in output.out
 
 
+class RawStream:
+    def __init__(self, data=b""):
+        self.data = data
+        self.output = b""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self):
+        return self.data
+
+    def write(self, data):
+        self.output += data
+
+    def flush(self):
+        pass
+
+
+def patch_raw_stdio(monkeypatch, stdin_data):
+    stdin = RawStream(stdin_data)
+    stdout = RawStream()
+    opened = []
+
+    def fake_fdopen(fd, mode, *, closefd=True):
+        opened.append((fd, mode, closefd))
+        return stdin if fd == 0 else stdout
+
+    monkeypatch.setattr(worker.sys, "stdin", None)
+    monkeypatch.setattr(worker.sys, "stdout", None)
+    monkeypatch.setattr(worker.os, "fdopen", fake_fdopen)
+    return stdout, opened
+
+
+def test_worker_falls_back_to_raw_fds_when_stdio_is_none(monkeypatch):
+    stdout, opened = patch_raw_stdio(
+        monkeypatch, b'{"address":"local","config":{"package":"org.example.app"}}'
+    )
+    calls = []
+    monkeypatch.setattr(
+        worker,
+        "extract",
+        lambda address, config: calls.append((address, config)) or {"synthetic": True},
+    )
+    worker.main()
+    assert calls == [("local", {"package": "org.example.app"})]
+    assert opened == [(0, "rb", False), (1, "wb", False)]
+    assert stdout.output == b'{"ok": true, "data": {"synthetic": true}}\n'
+
+
+def test_worker_error_with_none_stdio_writes_single_line(monkeypatch):
+    stdout, opened = patch_raw_stdio(monkeypatch, b"{}")
+    with pytest.raises(SystemExit) as raised:
+        worker.main()
+    assert raised.value.code == 1
+    assert opened == [(0, "rb", False), (1, "wb", False)]
+    assert stdout.output == b'{"ok": false, "code": "KeyError"}\n'
+
+
 def test_spawned_process_is_killed_when_attach_fails(monkeypatch):
     calls = []
 

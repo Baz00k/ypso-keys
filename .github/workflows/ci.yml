@@ -20,11 +20,23 @@ jobs:
       - uses: astral-sh/setup-uv@v10
         with:
           python-version: '${{ matrix.python }}'
-      - run: uv sync --locked
-      - run: uv run pytest -q
-      - run: uv run mypy src
-      - run: uv run ruff check src tests
-      - run: uv run ruff format --check src tests
+      - name: Install Linux Qt runtime libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libxkbcommon0 libgl1
+      - name: Sync with GUI test dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: uv sync --locked --extra gui --group gui-dev
+      - name: Sync (other platforms)
+        if: runner.os != 'Linux'
+        run: uv sync --locked
+      - run: uv run --no-sync pytest -q
+        env:
+          QT_QPA_PLATFORM: offscreen
+      - run: uv run --no-sync mypy src
+      - run: uv run --no-sync ruff check src tests scripts packaging
+      - run: uv run --no-sync ruff format --check src tests scripts packaging
   agent:
     runs-on: ubuntu-latest
     steps:
