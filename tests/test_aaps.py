@@ -1,4 +1,5 @@
 import hashlib
+import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -94,7 +95,8 @@ def test_import_stdin_backup_readback_and_no_launch(session, tmp_path, monkeypat
     backup = tmp_path / "backup"
     import_session(target, session, backup)
     assert b'"other"' in backup.read_bytes()
-    assert backup.stat().st_mode & 0o777 == 0o600
+    if sys.platform != "win32":  # Windows has no POSIX permission bits.
+        assert backup.stat().st_mode & 0o777 == 0o600
     assert session.shared_key.hex().encode() in target.written
     assert all(session.shared_key.hex() not in call for call in target.calls)
     assert all("am start" not in call for call in target.calls)

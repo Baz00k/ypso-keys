@@ -58,6 +58,7 @@ def test_export_is_explicit_private_and_counter_free(session, tmp_path):
     assert not output.exists()
     result = cli("export-aaps", str(path), "--output", str(output), "--status-only", "--json")
     assert result.returncode == 0
-    assert os.stat(output).st_mode & 0o777 == 0o600
+    if sys.platform != "win32":  # Windows has no POSIX permission bits.
+        assert os.stat(output).st_mode & 0o777 == 0o600
     assert b"write_counter" not in output.read_bytes()
     assert session.shared_key.hex().encode() not in result.stdout + result.stderr
