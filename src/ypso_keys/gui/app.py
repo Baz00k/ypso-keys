@@ -14,11 +14,15 @@ def main() -> None:
 
     from PySide6.QtWidgets import QApplication
 
+    from .theme import STYLESHEET
     from .wizard import Wizard
 
     app = QApplication(sys.argv)
     app.setApplicationName("ypso-keys")
+    app.setApplicationDisplayName("YpsoPump key for AAPS")
     app.setOrganizationName("ypso-keys")
+    app.setStyle("Fusion")
+    app.setStyleSheet(STYLESHEET)
     window = Wizard()
     window.show()
     sys.exit(app.exec())

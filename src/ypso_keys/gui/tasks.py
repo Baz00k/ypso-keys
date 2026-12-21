@@ -37,6 +37,8 @@ class _Signals(QObject):
 class _Job(QRunnable):
     def __init__(self, work: Work) -> None:
         super().__init__()
+        # The GUI thread keeps a reference until _on_finished; let it, not the pool, delete us.
+        self.setAutoDelete(False)
         self.signals = _Signals()
         self._work = work
 

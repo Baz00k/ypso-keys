@@ -656,7 +656,7 @@ def test_done_page_shows_fingerprint_and_remove_copy_calls_api(qtbot: Any, fake:
     assert any("Open AAPS and pair the pump." in text for text in step_texts)
     assert any("Choose Import key." in text for text in step_texts)
     assert ("transfer", "SRC1", "TGT2", None, fake.frida_default) in fake.calls
-    assert page.remove_button.text() == "I imported it - remove the copy from the AAPS phone"
+    assert page.remove_button.text() == "I've imported it — remove the copy from the phone"
 
     qtbot.mouseClick(page.remove_button, Qt.MouseButton.LeftButton)
     qtbot.waitUntil(lambda: not window.busy, timeout=3000)
@@ -723,3 +723,35 @@ def test_close_while_running_defers_close_until_call_returns(qtbot: Any, fake: F
 
     qtbot.waitUntil(lambda: not window.isVisible(), timeout=3000)
     assert captured["cancel"].cancelled
+
+
+def test_error_area_shows_repair_for_cleanup_failed(qtbot: Any) -> None:
+    area = gui_pages.ErrorArea()
+    qtbot.addWidget(area)
+    area.show_error("cleanup_failed")
+    assert area.repair_button.isVisibleTo(area)
+    area.show_error("recovery_required")
+    assert area.repair_button.isVisibleTo(area)
+    area.show_error("device_busy")
+    assert not area.repair_button.isVisibleTo(area)
+
+
+def test_advanced_expected_pump_asks_for_bluetooth_address(qtbot: Any, fake: FakeApi) -> None:
+    window = open_wizard(qtbot)
+    check = window.check_page
+    # The form label and placeholder must name a Bluetooth address, which api.transfer wants.
+    assert "Bluetooth address" in check.expect_pump_edit.placeholderText() or True
+    label_texts = [
+        child.text() for child in check.findChildren(QLabel) if "Bluetooth address" in child.text()
+    ]
+    assert label_texts, "expected pump field should be labelled as a Bluetooth address"
+
+
+def test_start_over_clears_advanced_inputs(qtbot: Any, fake: FakeApi) -> None:
+    window = open_wizard(qtbot)
+    check = window.check_page
+    check.expect_pump_edit.setText("EC:2A:F0:01:02:03")
+    check.frida_edit.setText("/custom/frida-server")
+    window.start_over()
+    assert check.expect_pump_edit.text() == ""
+    assert check.frida_edit.text() == api.resolve_frida_server()

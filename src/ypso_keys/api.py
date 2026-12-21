@@ -230,8 +230,13 @@ def extract(
     profile_path: Path | None = None,
     progress: Progress | None = None,
     cancel: CancelToken | None = None,
+    _adb: Adb | None = None,
 ) -> Extracted:
-    """Read the stored session from the source phone into a new private file."""
+    """Read the stored session from the source phone into a new private file.
+
+    ``_adb`` lets a caller that already prepared the phone (``transfer``) reuse its
+    connection so root is not detected, and the root prompt not reported, a second time.
+    """
     config = profile(profile_path)
     expected = mac_address(expect_pump) if expect_pump else None
     target = output or default_output()
@@ -241,7 +246,7 @@ def extract(
         raise ToolError("output_directory", "Create the output parent directory before extracting.")
     server = resolve_frida_server(frida_server)
     reporter = Reporter(progress, cancel)
-    adb = Adb(serial)
+    adb = _adb if _adb is not None else Adb(serial)
     _root_method(adb, reporter)
     raw = capture(adb, config, server, progress, cancel)
     session = normalize(raw, config, expected, pump_serial)
@@ -331,7 +336,12 @@ def transfer(
         frida_install.install(source_adb, server, progress=progress, cancel=cancel)
         frida_installed = True
     extracted = extract(
-        source, expect_pump=expect_pump, frida_server=server, progress=progress, cancel=cancel
+        source,
+        expect_pump=expect_pump,
+        frida_server=server,
+        progress=progress,
+        cancel=cancel,
+        _adb=source_adb,
     )
     pushed: dict[str, Any] = dict(
         push(Path(extracted["output"]), target, remote_dir, progress, cancel)

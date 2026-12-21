@@ -48,12 +48,31 @@ TRANSFER_STAGES = (
 
 def _heading(text: str) -> QLabel:
     label = QLabel(text)
-    font = label.font()
-    size = font.pointSize()
-    font.setBold(True)
-    font.setPointSize((size if size > 0 else 10) + 4)
-    label.setFont(font)
+    label.setObjectName("pageHeading")
     return label
+
+
+def _subtitle(text: str) -> QLabel:
+    label = QLabel(text)
+    label.setObjectName("pageSubtitle")
+    label.setWordWrap(True)
+    return label
+
+
+def _chip(name: str, parent: QWidget) -> QLabel:
+    label = QLabel("Not checked yet", parent)
+    label.setObjectName("statusChip")
+    label.setProperty("role", name)
+    return label
+
+
+def _set_chip(label: QLabel, state: str, text: str) -> None:
+    """Colour a status chip by state (ready / notready / busy / failed) and set its text."""
+    label.setText(text)
+    label.setProperty("state", state)
+    style = label.style()
+    style.unpolish(label)
+    style.polish(label)
 
 
 def _clear_layout(layout: QLayout) -> None:
@@ -110,7 +129,7 @@ class ErrorArea(QWidget):
     def show_error(self, code: str) -> None:
         self.error_label.setText(messages.error_text(code))
         self.error_label.show()
-        self.repair_button.setVisible(code == "recovery_required")
+        self.repair_button.setVisible(code in ("recovery_required", "cleanup_failed"))
         self.repair_button.setEnabled(True)
 
     def show_note(self, text: str) -> None:
@@ -132,6 +151,7 @@ class WizardPage(QWidget):
 
     def __init__(self, wizard: Wizard) -> None:
         super().__init__(wizard)
+        self.setObjectName("page")
         self.wizard = wizard
 
     def on_enter(self) -> None:
@@ -157,31 +177,33 @@ class WelcomePage(WizardPage):
     def __init__(self, wizard: Wizard) -> None:
         super().__init__(wizard)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 24, 24, 24)
-        layout.setSpacing(12)
+        layout.setContentsMargins(28, 28, 28, 20)
+        layout.setSpacing(14)
         layout.addWidget(_heading("YpsoPump key for AAPS"))
-
-        intro = QLabel(
-            "This wizard copies the YpsoPump session key from the mylife App on a rooted "
-            "Android phone to AndroidAPS (AAPS) on another or the same phone, over USB.",
-            self,
+        layout.addWidget(
+            _subtitle("Copy your pump's key from the mylife App to AndroidAPS in a few steps.")
         )
-        intro.setWordWrap(True)
-        layout.addWidget(intro)
 
+        card = QWidget(self)
+        card.setObjectName("card")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(18, 16, 18, 16)
+        card_layout.setSpacing(8)
+        section = QLabel("You'll need", card)
+        section.setObjectName("sectionLabel")
+        card_layout.addWidget(section)
         needed = QLabel(
-            "You need:\n"
-            "• A rooted Android phone with the mylife App installed and signed in to your pump\n"
-            "• An Android phone with AndroidAPS (AAPS) and the YpsoPump driver installed "
-            "(it can be the same phone)\n"
-            "• USB cables for the phones\n"
-            "• USB debugging turned on on each phone",
-            self,
+            "•  A rooted phone with the mylife App, signed in to your pump\n"
+            "•  A phone with AndroidAPS and the YpsoPump driver — can be the same phone\n"
+            "•  A USB cable, with USB debugging turned on",
+            card,
         )
         needed.setWordWrap(True)
-        layout.addWidget(needed)
+        card_layout.addWidget(needed)
+        layout.addWidget(card)
 
-        internet = QLabel("Only installing Frida server uses the internet.", self)
+        internet = QLabel("Only installing Frida uses the internet.", self)
+        internet.setObjectName("pageSubtitle")
         internet.setWordWrap(True)
         layout.addWidget(internet)
 
@@ -245,22 +267,16 @@ class PhonesPage(WizardPage):
     def __init__(self, wizard: Wizard) -> None:
         super().__init__(wizard)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 24, 24, 24)
-        layout.setSpacing(12)
+        layout.setContentsMargins(28, 28, 28, 20)
+        layout.setSpacing(14)
         layout.addWidget(_heading("Choose the phones"))
+        layout.addWidget(_subtitle("The two roles can be the same phone."))
 
-        intro = QLabel(
-            "Pick the rooted phone with the mylife App as the source and the phone with AAPS "
-            "as the target. They can be the same phone. The tool never chooses a phone for you.",
-            self,
-        )
-        intro.setWordWrap(True)
-        layout.addWidget(intro)
-
-        self.refresh_button = QPushButton("Refresh phones", self)
-        self.refresh_button.setObjectName("refreshButton")
-        self.refresh_button.clicked.connect(self._refresh_clicked)
-        layout.addWidget(self.refresh_button)
+        picker = QWidget(self)
+        picker.setObjectName("card")
+        picker_layout = QVBoxLayout(picker)
+        picker_layout.setContentsMargins(18, 16, 18, 16)
+        picker_layout.setSpacing(12)
 
         form = QFormLayout()
         self.source_combo = QComboBox(self)
@@ -271,15 +287,21 @@ class PhonesPage(WizardPage):
         self.target_combo.currentIndexChanged.connect(self._selection_changed)
         for combo in (self.source_combo, self.target_combo):
             combo.addItem("Select a phone…", None)
-        form.addRow("Phone with the mylife App (rooted):", self.source_combo)
-        form.addRow("Phone with AAPS:", self.target_combo)
-        layout.addLayout(form)
+        form.addRow("mylife App phone (rooted)", self.source_combo)
+        form.addRow("AAPS phone", self.target_combo)
+        picker_layout.addLayout(form)
 
-        hints = QLabel(
-            "If a phone is listed as not available, unlock it and allow USB debugging when "
-            "asked, then press Refresh phones.",
-            self,
-        )
+        self.refresh_button = QPushButton("Refresh", self)
+        self.refresh_button.setObjectName("refreshButton")
+        self.refresh_button.clicked.connect(self._refresh_clicked)
+        refresh_row = QHBoxLayout()
+        refresh_row.addStretch(1)
+        refresh_row.addWidget(self.refresh_button)
+        picker_layout.addLayout(refresh_row)
+        layout.addWidget(picker)
+
+        hints = QLabel("Phone missing? Unlock it, allow USB debugging, then Refresh.", self)
+        hints.setObjectName("pageSubtitle")
         hints.setWordWrap(True)
         layout.addWidget(hints)
 
@@ -443,48 +465,26 @@ class CheckPage(WizardPage):
         self._pending_recheck = False
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 24, 24, 24)
-        layout.setSpacing(10)
+        layout.setContentsMargins(28, 28, 28, 20)
+        layout.setSpacing(12)
         layout.addWidget(_heading("Check both phones"))
 
-        intro = QLabel(
-            "We check the source phone and the AAPS phone. If the phone shows a root prompt, "
-            "tap Allow on the phone when asked.",
-            self,
-        )
-        intro.setWordWrap(True)
-        layout.addWidget(intro)
-
         self.status_label = QLabel("Ready to check.", self)
-        self.status_label.setObjectName("statusLabel")
+        self.status_label.setObjectName("pageSubtitle")
         self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
 
-        self.source_title = QLabel("Source phone", self)
-        self.source_title.setObjectName("sourceTitle")
-        self.source_title.setWordWrap(True)
-        layout.addWidget(self.source_title)
-        self.source_status = QLabel("Not checked yet", self)
-        self.source_status.setObjectName("sourceStatus")
-        layout.addWidget(self.source_status)
-        self.source_steps = QLabel(self)
-        self.source_steps.setObjectName("sourceSteps")
-        self.source_steps.setWordWrap(True)
-        self.source_steps.hide()
-        layout.addWidget(self.source_steps)
-
-        self.target_title = QLabel("AAPS phone", self)
-        self.target_title.setObjectName("targetTitle")
-        self.target_title.setWordWrap(True)
-        layout.addWidget(self.target_title)
-        self.target_status = QLabel("Not checked yet", self)
-        self.target_status.setObjectName("targetStatus")
-        layout.addWidget(self.target_status)
-        self.target_steps = QLabel(self)
-        self.target_steps.setObjectName("targetSteps")
-        self.target_steps.setWordWrap(True)
-        self.target_steps.hide()
-        layout.addWidget(self.target_steps)
+        cards = QHBoxLayout()
+        cards.setSpacing(12)
+        self.source_title, self.source_status, self.source_steps, source_card = self._phone_card(
+            "Source phone", "sourceTitle", "sourceStatus", "sourceSteps"
+        )
+        self.target_title, self.target_status, self.target_steps, target_card = self._phone_card(
+            "AAPS phone", "targetTitle", "targetStatus", "targetSteps"
+        )
+        cards.addWidget(source_card, 1)
+        cards.addWidget(target_card, 1)
+        layout.addLayout(cards)
 
         install_row = QHBoxLayout()
         self.install_button = QPushButton("Install Frida server", self)
@@ -543,11 +543,40 @@ class CheckPage(WizardPage):
         form.addRow("Frida server path on the phone:", frida_row_widget)
         self.expect_pump_edit = QLineEdit(self.advanced_panel)
         self.expect_pump_edit.setObjectName("expectPumpEdit")
-        self.expect_pump_edit.setPlaceholderText("Leave empty to use the pump in the mylife App")
-        form.addRow("Expected pump serial (optional):", self.expect_pump_edit)
+        self.expect_pump_edit.setPlaceholderText(
+            "EC:2A:F0:… — leave empty to use the pump in the app"
+        )
+        form.addRow("Expected pump Bluetooth address (optional):", self.expect_pump_edit)
         self.advanced_panel.hide()
         layout.addWidget(self.advanced_panel)
         layout.addStretch(1)
+
+    def _phone_card(
+        self, title: str, title_name: str, status_name: str, steps_name: str
+    ) -> tuple[QLabel, QLabel, QLabel, QWidget]:
+        card = QWidget(self)
+        card.setObjectName("card")
+        box = QVBoxLayout(card)
+        box.setContentsMargins(16, 14, 16, 14)
+        box.setSpacing(8)
+        title_label = QLabel(title, card)
+        title_label.setObjectName(title_name)
+        title_label.setWordWrap(True)
+        status = QLabel("Not checked yet", card)
+        status.setObjectName("statusChip")
+        status.setProperty("qname", status_name)
+        chip_row = QHBoxLayout()
+        chip_row.addWidget(status)
+        chip_row.addStretch(1)
+        steps = QLabel(card)
+        steps.setObjectName("stepsLabel")
+        steps.setWordWrap(True)
+        steps.hide()
+        box.addWidget(title_label)
+        box.addLayout(chip_row)
+        box.addWidget(steps)
+        box.addStretch(1)
+        return title_label, status, steps, card
 
     def frida_server_value(self) -> str | None:
         value = self.frida_edit.text().strip()
@@ -578,8 +607,8 @@ class CheckPage(WizardPage):
         self.target_result = None
         self.source_ready = False
         self.target_ready = False
-        self.source_status.setText("Not checked yet")
-        self.target_status.setText("Not checked yet")
+        _set_chip(self.source_status, "idle", "Not checked yet")
+        _set_chip(self.target_status, "idle", "Not checked yet")
         self.source_steps.clear()
         self.source_steps.hide()
         self.target_steps.clear()
@@ -611,8 +640,8 @@ class CheckPage(WizardPage):
         self.install_progress.hide()
         self.install_cancel_button.hide()
         self.recheck_button.setEnabled(False)
-        self.source_status.setText("Checking…")
-        self.target_status.setText("Checking…")
+        _set_chip(self.source_status, "busy", "Checking…")
+        _set_chip(self.target_status, "busy", "Checking…")
         self.source_steps.clear()
         self.source_steps.hide()
         self.target_steps.clear()
@@ -659,7 +688,9 @@ class CheckPage(WizardPage):
         self, status_label: QLabel, steps_label: QLabel, check: dict[str, Any]
     ) -> None:
         ready = bool(check.get("ready"))
-        status_label.setText("Ready" if ready else "Not ready yet")
+        _set_chip(
+            status_label, "ready" if ready else "notready", "Ready" if ready else "Not ready yet"
+        )
         steps = check.get("next_steps")
         codes = [step for step in steps if isinstance(step, str)] if isinstance(steps, list) else []
         lines = ["• " + messages.next_step_text(code) for code in codes]
@@ -672,8 +703,8 @@ class CheckPage(WizardPage):
         self.source_result = None
         self.target_result = None
         self.install_button.hide()
-        self.source_status.setText("Check failed")
-        self.target_status.setText("Check failed")
+        _set_chip(self.source_status, "failed", "Check failed")
+        _set_chip(self.target_status, "failed", "Check failed")
         self.source_steps.clear()
         self.source_steps.hide()
         self.target_steps.clear()
@@ -836,8 +867,8 @@ class CheckPage(WizardPage):
         self.errors.set_controls_enabled(True)
         self.source_title.setText("Source phone")
         self.target_title.setText("AAPS phone")
-        self.source_status.setText("Not checked yet")
-        self.target_status.setText("Not checked yet")
+        _set_chip(self.source_status, "idle", "Not checked yet")
+        _set_chip(self.target_status, "idle", "Not checked yet")
         self.source_steps.clear()
         self.source_steps.hide()
         self.target_steps.clear()
@@ -848,6 +879,9 @@ class CheckPage(WizardPage):
         self.install_progress.hide()
         self.install_cancel_button.hide()
         self.recheck_button.setEnabled(True)
+        self.expect_pump_edit.clear()
+        self.frida_edit.setText(api.resolve_frida_server())
+        self.advanced_button.setChecked(False)
 
     def show_finishing(self) -> None:
         self.status_label.setText(FINISHING_TEXT)
@@ -860,20 +894,25 @@ class TransferPage(WizardPage):
         self._result: dict[str, Any] | None = None
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 24, 24, 24)
-        layout.setSpacing(10)
+        layout.setContentsMargins(28, 28, 28, 20)
+        layout.setSpacing(12)
         layout.addWidget(_heading("Copy the key to AAPS"))
 
-        self.summary_source = QLabel(self)
+        summary_card = QWidget(self)
+        summary_card.setObjectName("card")
+        summary_box = QVBoxLayout(summary_card)
+        summary_box.setContentsMargins(16, 14, 16, 14)
+        summary_box.setSpacing(6)
+        self.summary_source = QLabel(summary_card)
         self.summary_source.setObjectName("summarySource")
         self.summary_source.setWordWrap(True)
-        self.summary_target = QLabel(self)
+        self.summary_target = QLabel(summary_card)
         self.summary_target.setObjectName("summaryTarget")
         self.summary_target.setWordWrap(True)
-        self.summary_pump = QLabel(self)
+        self.summary_pump = QLabel(summary_card)
         self.summary_pump.setObjectName("summaryPump")
         self.summary_pump.setWordWrap(True)
-        self.summary_frida = QLabel(self)
+        self.summary_frida = QLabel(summary_card)
         self.summary_frida.setObjectName("summaryFrida")
         self.summary_frida.setWordWrap(True)
         for label in (
@@ -882,13 +921,15 @@ class TransferPage(WizardPage):
             self.summary_pump,
             self.summary_frida,
         ):
-            layout.addWidget(label)
+            summary_box.addWidget(label)
+        layout.addWidget(summary_card)
 
         note = QLabel(
-            "Keep both phones unlocked and connected. Press Cancel to stop safely; the "
-            "source phone is always put back to normal first.",
+            "Keep both phones unlocked and connected. Cancel is always safe — the source "
+            "phone is put back first.",
             self,
         )
+        note.setObjectName("pageSubtitle")
         note.setWordWrap(True)
         layout.addWidget(note)
 
@@ -927,9 +968,9 @@ class TransferPage(WizardPage):
         self.summary_target.setText(f"AAPS phone: {wizard.target or 'not chosen'}")
         expect = wizard.check_page.expect_pump_value()
         if expect:
-            self.summary_pump.setText(f"Expected pump serial: {expect}")
+            self.summary_pump.setText(f"Expected pump address: {expect}")
         else:
-            self.summary_pump.setText("Expected pump serial: any pump found in the mylife App")
+            self.summary_pump.setText("Expected pump: any pump found in the mylife App")
         frida = wizard.check_page.frida_server_value()
         self.summary_frida.setText(f"Frida server path: {frida or 'default'}")
 
@@ -1087,20 +1128,25 @@ class DonePage(WizardPage):
         self._removed = False
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 24, 24, 24)
-        layout.setSpacing(10)
+        layout.setContentsMargins(28, 28, 28, 20)
+        layout.setSpacing(12)
         layout.addWidget(_heading("The key is ready for AAPS"))
 
-        self.pump_label = QLabel(self)
+        details = QWidget(self)
+        details.setObjectName("card")
+        details_box = QVBoxLayout(details)
+        details_box.setContentsMargins(16, 14, 16, 14)
+        details_box.setSpacing(6)
+        self.pump_label = QLabel(details)
         self.pump_label.setObjectName("pumpLabel")
         self.pump_label.setWordWrap(True)
-        self.fingerprint_label = QLabel(self)
+        self.fingerprint_label = QLabel(details)
         self.fingerprint_label.setObjectName("fingerprintLabel")
         self.fingerprint_label.setWordWrap(True)
-        self.expiry_label = QLabel(self)
+        self.expiry_label = QLabel(details)
         self.expiry_label.setObjectName("expiryLabel")
         self.expiry_label.setWordWrap(True)
-        self.saved_label = QLabel(self)
+        self.saved_label = QLabel(details)
         self.saved_label.setObjectName("savedLabel")
         self.saved_label.setWordWrap(True)
         for label in (
@@ -1109,18 +1155,21 @@ class DonePage(WizardPage):
             self.expiry_label,
             self.saved_label,
         ):
-            layout.addWidget(label)
+            details_box.addWidget(label)
+        layout.addWidget(details)
 
-        steps_title = QLabel("Next steps in AndroidAPS (AAPS):", self)
+        steps_title = QLabel("Finish in AndroidAPS", self)
+        steps_title.setObjectName("sectionLabel")
         steps_title.setWordWrap(True)
         layout.addWidget(steps_title)
         self.steps_widget = QWidget(self)
         self.steps_layout = QVBoxLayout(self.steps_widget)
         self.steps_layout.setContentsMargins(0, 0, 0, 0)
+        self.steps_layout.setSpacing(4)
         layout.addWidget(self.steps_widget)
 
         self.remove_button = QPushButton(
-            "I imported it - remove the copy from the AAPS phone",
+            "I've imported it — remove the copy from the phone",
             self,
         )
         self.remove_button.setObjectName("removeButton")
