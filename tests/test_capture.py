@@ -364,3 +364,32 @@ def test_changed_encrypted_storage_prevents_export(monkeypatch):
     assert error.value.code == "preferences_changed"
     assert not donor.listening
     assert donor.bt
+
+
+def test_progress_stages_and_broken_callback_never_skip_cleanup(monkeypatch):
+    from ypso_keys.capture import STAGES
+
+    donor = FakeDonor()
+    monkeypatch.setattr(subprocess, "run", success)
+    seen = []
+    assert capture(donor, profile(), SERVER, seen.append) == {"synthetic": True}
+    assert tuple(seen) == STAGES
+
+    def broken(stage):
+        raise RuntimeError("ui bug")
+
+    donor = FakeDonor()
+    assert capture(donor, profile(), SERVER, broken) == {"synthetic": True}
+    assert not donor.listening and donor.bt
+    assert not recovery_path(donor.serial).exists()
+
+
+def test_frozen_app_starts_worker_by_flag(monkeypatch):
+    import sys
+
+    from ypso_keys.capture import worker_command
+    from ypso_keys.worker import WORKER_FLAG
+
+    assert worker_command()[1:] == ["-m", "ypso_keys.worker"]
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    assert worker_command() == [sys.executable, WORKER_FLAG]

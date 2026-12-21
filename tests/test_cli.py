@@ -29,10 +29,17 @@ def test_invalid_argument_is_not_echoed():
     assert b"SECRET" not in result.stdout + result.stderr
 
 
-def test_external_frida_server_path_is_required():
-    result = cli("doctor", "--source", "source123", "--json")
+def test_transfer_requires_explicit_source_and_target():
+    for args in (("transfer", "--source", "s1"), ("transfer", "--target", "t1")):
+        result = cli(*args, "--json")
+        assert result.returncode == 2
+        assert json.loads(result.stdout)["error"]["code"] == "usage"
+
+
+def test_remove_copy_refuses_non_session_files():
+    result = cli("remove-aaps-copy", "--target", "t1", "/sdcard/Download/photo.jpg", "--json")
     assert result.returncode == 1
-    assert json.loads(result.stdout)["error"]["code"] == "frida_server_required"
+    assert json.loads(result.stdout)["error"]["code"] == "invalid_remote_name"
 
 
 def test_push_requires_explicit_target(session, tmp_path):

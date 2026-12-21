@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import frida
 
@@ -17,6 +17,7 @@ from .adb import Adb
 from .errors import ToolError
 from .paths import device_lock, state_dir
 from .storage import read_private, write_private
+from .worker import WORKER_FLAG
 
 PORT = 27083
 
@@ -172,7 +173,41 @@ def recover(adb: Adb) -> dict[str, Any]:
         }
 
 
-def capture(adb: Adb, config: dict[str, Any], server: str) -> dict[str, Any]:
+Progress = Callable[[str], None]
+
+# Stages reported to an optional progress callback, in order. A UI can map them to text.
+STAGES = (
+    "checking_source",
+    "stopping_app",
+    "bluetooth_off",
+    "starting_frida",
+    "reading_key",
+    "cleaning_up",
+)
+
+
+def worker_command() -> list[str]:
+    """How to start the isolated Frida worker.
+
+    A packaged app (PyInstaller and similar set ``sys.frozen``) has no ``-m``; its entry
+    point must call ``ypso_keys.worker.run_if_requested()`` first thing.
+    """
+    if getattr(sys, "frozen", False):
+        return [sys.executable, WORKER_FLAG]
+    return [sys.executable, "-m", "ypso_keys.worker"]
+
+
+def capture(
+    adb: Adb, config: dict[str, Any], server: str, progress: Progress | None = None
+) -> dict[str, Any]:
+    def report(stage: str) -> None:
+        # A UI callback must never be able to skip a cleanup step.
+        if progress is not None:
+            try:
+                progress(stage)
+            except Exception:
+                pass
+
     if not re.fullmatch(r"/[A-Za-z0-9_./-]+", server):
         raise ToolError(
             "invalid_server", "Frida server must be an absolute Android executable path."
@@ -185,6 +220,7 @@ def capture(adb: Adb, config: dict[str, Any], server: str) -> dict[str, Any]:
                 "recovery_required",
                 "A prior extraction was interrupted. Run recover --source SERIAL first.",
             )
+        report("checking_source")
         adb.ready()
         if adb.root("id -u").strip() != b"0":
             raise ToolError("root_required", "Extraction requires root on the source device.")
@@ -204,13 +240,16 @@ def capture(adb: Adb, config: dict[str, Any], server: str) -> dict[str, Any]:
         journal(path, record)
         try:
             # Force-stop before disabling Bluetooth; no app is spawned until OFF is verified.
+            report("stopping_app")
             adb.stop(package)
             original_digest = preference_digest(adb, config)
+            report("bluetooth_off")
             adb.set_bluetooth(False)
             # Refuse a busy endpoint: we must own the server we later stop.
             if adb.port_listening(PORT):
                 raise ToolError("frida_port_busy", "Dedicated Frida port 27083 is already in use.")
             # nohup: some su implementations hang up their children when the shell exits.
+            report("starting_frida")
             command = f"nohup {shlex.quote(server)} -l 127.0.0.1:{PORT} >/dev/null 2>&1 & echo $!"
             raw_pid = adb.root(command).strip()
             if not raw_pid.isdigit() or int(raw_pid) < 2:
@@ -230,9 +269,10 @@ def capture(adb: Adb, config: dict[str, Any], server: str) -> dict[str, Any]:
                     raise ToolError("frida_start", "Frida server did not start listening.")
                 time.sleep(0.2)
             request = json.dumps({"address": f"127.0.0.1:{port}", "config": config}).encode()
+            report("reading_key")
             try:
                 result = subprocess.run(
-                    [sys.executable, "-m", "ypso_keys.worker"],
+                    worker_command(),
                     input=request,
                     capture_output=True,
                     timeout=45,
@@ -287,6 +327,7 @@ def capture(adb: Adb, config: dict[str, Any], server: str) -> dict[str, Any]:
                 )
             return dict(response["data"])
         finally:
+            report("cleaning_up")
             # Attempt every cleanup even if one fails. Never restore BT unless app stop succeeds.
             stopped = False
             try:

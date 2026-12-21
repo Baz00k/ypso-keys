@@ -43,6 +43,16 @@ def extract(address: str, config: dict[str, Any]) -> dict[str, Any]:
                     session.detach()
 
 
+WORKER_FLAG = "--ypso-keys-worker"
+
+
+def run_if_requested() -> None:
+    """For packaged apps: become the worker if started with WORKER_FLAG, then exit."""
+    if len(sys.argv) > 1 and sys.argv[1] == WORKER_FLAG:
+        main()
+        sys.exit(0)
+
+
 def main() -> None:
     try:
         request = json.load(sys.stdin)
