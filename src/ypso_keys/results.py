@@ -21,6 +21,8 @@ class Device(TypedDict, total=False):
     sdk: str | None
     abi: str | None
     mylife_installed: bool
+    camaps_installed: bool
+    camaps_profiles: list[str]
     aaps_version: str | None
 
 
@@ -30,6 +32,8 @@ class DeviceDetails(TypedDict):
     sdk: str | None
     abi: str | None
     mylife_installed: bool
+    camaps_installed: bool
+    camaps_profiles: list[str]
     aaps_version: str | None
 
 

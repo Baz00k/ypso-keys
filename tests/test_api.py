@@ -199,3 +199,71 @@ def test_every_next_step_and_stage_has_text():
     for stage in (*api.STAGES, *capture.STAGES, "checking", "downloading", "pushing", "verifying"):
         assert stage in messages.STAGES
     assert frida_server  # stage names above are the ones install() reports
+
+
+def test_describe_device_detects_camaps(monkeypatch):
+    class CamApsPhone(FakePhone):
+        def shell(self, command, *, data=None):
+            if command.startswith("getprop "):
+                return b"Pixel 9\n"
+            if command.startswith("dumpsys package "):
+                return b""
+            if "com.camdiab.fx_alert.mmoll" in command and "mmoll.ca" not in command:
+                return b"package:/data/app/camaps/base.apk\n"
+            if command.startswith("pm path"):
+                return b""
+            return super().shell(command, data=data)
+
+    monkeypatch.setattr(api, "Adb", lambda serial: CamApsPhone(serial))
+    details = api.describe_device("S1")
+    assert details["mylife_installed"] is False
+    assert details["camaps_installed"] is True
+    assert details["camaps_profiles"] == ["camaps-fx-mmoll-v1"]
+
+
+def test_check_source_camaps_auto_detect_and_next_step(monkeypatch):
+    from ypso_keys import messages
+
+    class CamApsPhone(FakePhone):
+        def __init__(self, serial, installed_packages):
+            super().__init__(serial, root="su-c")
+            self.installed_packages = installed_packages
+
+        def shell(self, command, *, data=None):
+            if command.startswith("pm path"):
+                for pkg in self.installed_packages:
+                    if command.endswith(pkg):
+                        return b"package:/data/app/base.apk\n"
+                return b""
+            return super().shell(command, data=data)
+
+    monkeypatch.setattr(
+        api.frida_install,
+        "status",
+        lambda adb, path: {"present": True, "version": "17.32.1", "matches": True},
+    )
+
+    monkeypatch.setattr(
+        api, "Adb", lambda serial: CamApsPhone(serial, ["com.camdiab.fx_alert.mmoll"])
+    )
+    found = api.check_source("S1", profile_path="camaps")
+    assert found["profile"] == "camaps-fx-mmoll-v1"
+    assert found["app_installed"] is True
+    assert found["ready"] is True
+
+    monkeypatch.setattr(api, "Adb", lambda serial: CamApsPhone(serial, []))
+    missing = api.check_source("S1", profile_path="camaps")
+    assert missing["app_installed"] is False
+    assert missing["next_steps"] == ["camaps"]
+    assert "camaps" in messages.NEXT_STEPS
+
+    monkeypatch.setattr(
+        api,
+        "Adb",
+        lambda serial: CamApsPhone(
+            serial, ["com.camdiab.fx_alert.mgdl", "com.camdiab.fx_alert.mmoll"]
+        ),
+    )
+    with pytest.raises(ToolError) as err:
+        api.check_source("S1", profile_path="camaps")
+    assert err.value.code == "ambiguous_profile"

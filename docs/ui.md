@@ -16,15 +16,15 @@ PySide6 is an optional extra, so the CLI doesn't depend on it. See [packaging](p
 | Page | What it does |
 | --- | --- |
 | Welcome | Lists the requirements and checks that `adb` works |
-| Phones | Lists connected phones. The user picks the source and target, which may be the same phone; the app never chooses. |
+| Phones | Lists connected phones (showing whether mylife, CamAPS FX, or AAPS is installed). The user picks the source, source app (`mylife App` or `CamAPS FX`), and target, which may be the same phone; the app never chooses a phone. |
 | Check | Runs `check_source` and `check_target`, shows the next steps and offers to install `frida-server`. **Advanced** sets a `frida-server` path and an expected pump address. |
-| Prepare pump | Asks the user to stop AAPS from connecting to the pump and connect it in the mylife App. **Next** stays disabled until they confirm. |
+| Prepare pump | Asks the user to stop AAPS from connecting to the pump and connect it in the selected source app (mylife App or CamAPS FX). **Next** stays disabled until they confirm. |
 | Transfer | Runs `api.transfer` with progress and a **Cancel** button |
 | Done | Shows the session details and AAPS import steps, and offers to remove the copy from the phone |
 
 After an interrupted run, the error area can offer **Repair source phone**, which calls `api.recover`.
 
-Custom profiles and custom state or `Download` folders are available only in the CLI.
+Custom JSON profiles and custom state or `Download` folders are available only in the CLI.
 
 ## Code structure
 

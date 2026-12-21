@@ -6,11 +6,7 @@
   var __getProtoOf = Object.getPrototypeOf;
   var __hasOwnProp = Object.prototype.hasOwnProperty;
   var __commonJS = (cb, mod) => function __require() {
-    try {
-      return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
-    } catch (e) {
-      throw mod = 0, e;
-    }
+    return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
   };
   var __export = (target, all) => {
     for (var name in all)
@@ -11094,7 +11090,7 @@ std_string_c_str (StdString * self)
   var INSTANCE_FIELD = 2;
   var STRATEGY_VIRTUAL = 1;
   var STRATEGY_DIRECT = 2;
-  var PENDING_USE = /* @__PURE__ */ Symbol("PENDING_USE");
+  var PENDING_USE = Symbol("PENDING_USE");
   var DEFAULT_CACHE_DIR = "/data/local/tmp";
   var {
     getCurrentThreadId,
@@ -11218,93 +11214,93 @@ std_string_c_str (StdString * self)
     _make(name, getClassHandle, env) {
       const C = makeClassWrapperConstructor();
       const proto = Object.create(Wrapper.prototype, {
-        [/* @__PURE__ */ Symbol.for("n")]: {
+        [Symbol.for("n")]: {
           value: name
         },
         $n: {
           get() {
-            return this[/* @__PURE__ */ Symbol.for("n")];
+            return this[Symbol.for("n")];
           }
         },
-        [/* @__PURE__ */ Symbol.for("C")]: {
+        [Symbol.for("C")]: {
           value: C
         },
         $C: {
           get() {
-            return this[/* @__PURE__ */ Symbol.for("C")];
+            return this[Symbol.for("C")];
           }
         },
-        [/* @__PURE__ */ Symbol.for("w")]: {
+        [Symbol.for("w")]: {
           value: null,
           writable: true
         },
         $w: {
           get() {
-            return this[/* @__PURE__ */ Symbol.for("w")];
+            return this[Symbol.for("w")];
           },
           set(val) {
-            this[/* @__PURE__ */ Symbol.for("w")] = val;
+            this[Symbol.for("w")] = val;
           }
         },
-        [/* @__PURE__ */ Symbol.for("_s")]: {
+        [Symbol.for("_s")]: {
           writable: true
         },
         $_s: {
           get() {
-            return this[/* @__PURE__ */ Symbol.for("_s")];
+            return this[Symbol.for("_s")];
           },
           set(val) {
-            this[/* @__PURE__ */ Symbol.for("_s")] = val;
+            this[Symbol.for("_s")] = val;
           }
         },
-        [/* @__PURE__ */ Symbol.for("c")]: {
+        [Symbol.for("c")]: {
           value: [null]
         },
         $c: {
           get() {
-            return this[/* @__PURE__ */ Symbol.for("c")];
+            return this[Symbol.for("c")];
           }
         },
-        [/* @__PURE__ */ Symbol.for("m")]: {
+        [Symbol.for("m")]: {
           value: /* @__PURE__ */ new Map()
         },
         $m: {
           get() {
-            return this[/* @__PURE__ */ Symbol.for("m")];
+            return this[Symbol.for("m")];
           }
         },
-        [/* @__PURE__ */ Symbol.for("l")]: {
+        [Symbol.for("l")]: {
           value: null,
           writable: true
         },
         $l: {
           get() {
-            return this[/* @__PURE__ */ Symbol.for("l")];
+            return this[Symbol.for("l")];
           },
           set(val) {
-            this[/* @__PURE__ */ Symbol.for("l")] = val;
+            this[Symbol.for("l")] = val;
           }
         },
-        [/* @__PURE__ */ Symbol.for("gch")]: {
+        [Symbol.for("gch")]: {
           value: getClassHandle
         },
         $gch: {
           get() {
-            return this[/* @__PURE__ */ Symbol.for("gch")];
+            return this[Symbol.for("gch")];
           }
         },
-        [/* @__PURE__ */ Symbol.for("f")]: {
+        [Symbol.for("f")]: {
           value: this
         },
         $f: {
           get() {
-            return this[/* @__PURE__ */ Symbol.for("f")];
+            return this[Symbol.for("f")];
           }
         }
       });
       C.prototype = proto;
       const classWrapper = new C(null);
-      proto[/* @__PURE__ */ Symbol.for("w")] = classWrapper;
+      proto[Symbol.for("w")] = classWrapper;
       proto.$w = classWrapper;
       const h = classWrapper.$borrowClassHandle(env);
       try {
@@ -11803,7 +11799,7 @@ std_string_c_str (StdString * self)
     }
   };
   Object.defineProperties(Wrapper.prototype, {
-    [/* @__PURE__ */ Symbol.for("new")]: {
+    [Symbol.for("new")]: {
       enumerable: false,
       get() {
         return this.$getCtor("allocAndInit");
@@ -11812,10 +11808,10 @@ std_string_c_str (StdString * self)
     $new: {
       enumerable: true,
       get() {
-        return this[/* @__PURE__ */ Symbol.for("new")];
+        return this[Symbol.for("new")];
       }
     },
-    [/* @__PURE__ */ Symbol.for("alloc")]: {
+    [Symbol.for("alloc")]: {
       enumerable: false,
       value() {
         const env = vm2.getEnv();
@@ -11832,10 +11828,10 @@ std_string_c_str (StdString * self)
     $alloc: {
       enumerable: true,
       get() {
-        return this[/* @__PURE__ */ Symbol.for("alloc")];
+        return this[Symbol.for("alloc")];
       }
     },
-    [/* @__PURE__ */ Symbol.for("init")]: {
+    [Symbol.for("init")]: {
       enumerable: false,
       get() {
         return this.$getCtor("initOnly");
@@ -11844,10 +11840,10 @@ std_string_c_str (StdString * self)
     $init: {
       enumerable: true,
       get() {
-        return this[/* @__PURE__ */ Symbol.for("init")];
+        return this[Symbol.for("init")];
       }
     },
-    [/* @__PURE__ */ Symbol.for("dispose")]: {
+    [Symbol.for("dispose")]: {
       enumerable: false,
       value() {
         const ref = this.$r;
@@ -11863,10 +11859,10 @@ std_string_c_str (StdString * self)
     $dispose: {
       enumerable: true,
       get() {
-        return this[/* @__PURE__ */ Symbol.for("dispose")];
+        return this[Symbol.for("dispose")];
       }
     },
-    [/* @__PURE__ */ Symbol.for("clone")]: {
+    [Symbol.for("clone")]: {
       enumerable: false,
       value(env) {
         const C = this.$C;
@@ -11875,10 +11871,10 @@ std_string_c_str (StdString * self)
     },
     $clone: {
       value(env) {
-        return this[/* @__PURE__ */ Symbol.for("clone")](env);
+        return this[Symbol.for("clone")](env);
       }
     },
-    [/* @__PURE__ */ Symbol.for("class")]: {
+    [Symbol.for("class")]: {
       enumerable: false,
       get() {
         const env = vm2.getEnv();
@@ -11894,10 +11890,10 @@ std_string_c_str (StdString * self)
     class: {
       enumerable: true,
       get() {
-        return this[/* @__PURE__ */ Symbol.for("class")];
+        return this[Symbol.for("class")];
       }
     },
-    [/* @__PURE__ */ Symbol.for("className")]: {
+    [Symbol.for("className")]: {
       enumerable: false,
       get() {
         const handle = this.$h;
@@ -11910,10 +11906,10 @@ std_string_c_str (StdString * self)
     $className: {
       enumerable: true,
       get() {
-        return this[/* @__PURE__ */ Symbol.for("className")];
+        return this[Symbol.for("className")];
       }
     },
-    [/* @__PURE__ */ Symbol.for("ownMembers")]: {
+    [Symbol.for("ownMembers")]: {
       enumerable: false,
       get() {
         const model = this.$l;
@@ -11923,10 +11919,10 @@ std_string_c_str (StdString * self)
     $ownMembers: {
       enumerable: true,
       get() {
-        return this[/* @__PURE__ */ Symbol.for("ownMembers")];
+        return this[Symbol.for("ownMembers")];
       }
     },
-    [/* @__PURE__ */ Symbol.for("super")]: {
+    [Symbol.for("super")]: {
       enumerable: false,
       get() {
         const env = vm2.getEnv();
@@ -11937,10 +11933,10 @@ std_string_c_str (StdString * self)
     $super: {
       enumerable: true,
       get() {
-        return this[/* @__PURE__ */ Symbol.for("super")];
+        return this[Symbol.for("super")];
       }
     },
-    [/* @__PURE__ */ Symbol.for("s")]: {
+    [Symbol.for("s")]: {
       enumerable: false,
       get() {
         const proto = Object.getPrototypeOf(this);
@@ -11979,10 +11975,10 @@ std_string_c_str (StdString * self)
     },
     $s: {
       get() {
-        return this[/* @__PURE__ */ Symbol.for("s")];
+        return this[Symbol.for("s")];
       }
     },
-    [/* @__PURE__ */ Symbol.for("isSameObject")]: {
+    [Symbol.for("isSameObject")]: {
       enumerable: false,
       value(obj) {
         const env = vm2.getEnv();
@@ -11991,10 +11987,10 @@ std_string_c_str (StdString * self)
     },
     $isSameObject: {
       value(obj) {
-        return this[/* @__PURE__ */ Symbol.for("isSameObject")](obj);
+        return this[Symbol.for("isSameObject")](obj);
       }
     },
-    [/* @__PURE__ */ Symbol.for("getCtor")]: {
+    [Symbol.for("getCtor")]: {
       enumerable: false,
       value(type) {
         const slot = this.$c;
@@ -12014,10 +12010,10 @@ std_string_c_str (StdString * self)
     },
     $getCtor: {
       value(type) {
-        return this[/* @__PURE__ */ Symbol.for("getCtor")](type);
+        return this[Symbol.for("getCtor")](type);
       }
     },
-    [/* @__PURE__ */ Symbol.for("borrowClassHandle")]: {
+    [Symbol.for("borrowClassHandle")]: {
       enumerable: false,
       value(env) {
         const className = this.$n;
@@ -12032,10 +12028,10 @@ std_string_c_str (StdString * self)
     },
     $borrowClassHandle: {
       value(env) {
-        return this[/* @__PURE__ */ Symbol.for("borrowClassHandle")](env);
+        return this[Symbol.for("borrowClassHandle")](env);
       }
     },
-    [/* @__PURE__ */ Symbol.for("copyClassHandle")]: {
+    [Symbol.for("copyClassHandle")]: {
       enumerable: false,
       value(env) {
         const h = this.$borrowClassHandle(env);
@@ -12048,10 +12044,10 @@ std_string_c_str (StdString * self)
     },
     $copyClassHandle: {
       value(env) {
-        return this[/* @__PURE__ */ Symbol.for("copyClassHandle")](env);
+        return this[Symbol.for("copyClassHandle")](env);
       }
     },
-    [/* @__PURE__ */ Symbol.for("getHandle")]: {
+    [Symbol.for("getHandle")]: {
       enumerable: false,
       value(env) {
         const handle = this.$h;
@@ -12064,10 +12060,10 @@ std_string_c_str (StdString * self)
     },
     $getHandle: {
       value(env) {
-        return this[/* @__PURE__ */ Symbol.for("getHandle")](env);
+        return this[Symbol.for("getHandle")](env);
       }
     },
-    [/* @__PURE__ */ Symbol.for("list")]: {
+    [Symbol.for("list")]: {
       enumerable: false,
       value() {
         const superWrapper = this.$s;
@@ -12078,10 +12074,10 @@ std_string_c_str (StdString * self)
     },
     $list: {
       get() {
-        return this[/* @__PURE__ */ Symbol.for("list")];
+        return this[Symbol.for("list")];
       }
     },
-    [/* @__PURE__ */ Symbol.for("has")]: {
+    [Symbol.for("has")]: {
       enumerable: false,
       value(member) {
         const members = this.$m;
@@ -12101,10 +12097,10 @@ std_string_c_str (StdString * self)
     },
     $has: {
       value(member) {
-        return this[/* @__PURE__ */ Symbol.for("has")](member);
+        return this[Symbol.for("has")](member);
       }
     },
-    [/* @__PURE__ */ Symbol.for("find")]: {
+    [Symbol.for("find")]: {
       enumerable: false,
       value(member) {
         const members = this.$m;
@@ -12134,10 +12130,10 @@ std_string_c_str (StdString * self)
     },
     $find: {
       value(member) {
-        return this[/* @__PURE__ */ Symbol.for("find")](member);
+        return this[Symbol.for("find")](member);
       }
     },
-    [/* @__PURE__ */ Symbol.for("toJSON")]: {
+    [Symbol.for("toJSON")]: {
       enumerable: false,
       value() {
         const wrapperName = this.$n;
@@ -12154,7 +12150,7 @@ std_string_c_str (StdString * self)
     },
     toJSON: {
       get() {
-        return this[/* @__PURE__ */ Symbol.for("toJSON")];
+        return this[Symbol.for("toJSON")];
       }
     }
   });
@@ -13593,6 +13589,55 @@ std_string_c_str (StdString * self)
       frida_java_bridge_default.use("java.util.concurrent.CountDownLatch").$new(1).await();
     };
   });
+  function createEncryptedPrefs(Prefs, keys, values, config, context) {
+    const StringCls = frida_java_bridge_default.use("java.lang.String").class;
+    const ContextCls = frida_java_bridge_default.use("android.content.Context").class;
+    const KeySchemeCls = keys.class;
+    const ValSchemeCls = values.class;
+    const SharedPrefsCls = frida_java_bridge_default.use("android.content.SharedPreferences").class;
+    const Modifier = frida_java_bridge_default.use("java.lang.reflect.Modifier");
+    const methods = Prefs.class.getDeclaredMethods();
+    let factory = null;
+    for (let i = 0; i < methods.length; i++) {
+      const m = methods[i];
+      if (!Modifier.isStatic(m.getModifiers())) continue;
+      if (!SharedPrefsCls.isAssignableFrom(m.getReturnType())) continue;
+      const params = m.getParameterTypes();
+      if (params.length === 5 && params[0].equals(StringCls) && params[1].equals(StringCls) && params[2].equals(ContextCls) && params[3].equals(KeySchemeCls) && params[4].equals(ValSchemeCls)) {
+        if (factory !== null) {
+          throw new Error("AMBIGUOUS_FACTORY");
+        }
+        factory = m;
+      }
+    }
+    if (factory === null) {
+      throw new Error("FACTORY_MISSING");
+    }
+    factory.setAccessible(true);
+    const args = frida_java_bridge_default.array("java.lang.Object", [
+      config.preferences,
+      config.alias,
+      context,
+      keys.valueOf("AES256_SIV"),
+      values.valueOf("AES256_GCM")
+    ]);
+    return frida_java_bridge_default.cast(factory.invoke(null, args), frida_java_bridge_default.use("android.content.SharedPreferences"));
+  }
+  function readScalar(prefs, key) {
+    if (!prefs.contains(key)) {
+      return null;
+    }
+    try {
+      const value = prefs.getString(key, null);
+      return value === null ? null : String(value);
+    } catch (_) {
+      try {
+        return String(prefs.getLong(key, -1));
+      } catch (_2) {
+        return String(prefs.getInt(key, -1));
+      }
+    }
+  }
   rpc.exports.read = (config) => new Promise((resolve, reject) => {
     frida_java_bridge_default.performNow(() => {
       let stage = "context";
@@ -13638,39 +13683,35 @@ std_string_c_str (StdString * self)
         const keys = frida_java_bridge_default.use("androidx.security.crypto.EncryptedSharedPreferences$PrefKeyEncryptionScheme");
         const values = frida_java_bridge_default.use("androidx.security.crypto.EncryptedSharedPreferences$PrefValueEncryptionScheme");
         stage = "create";
-        const prefs = Prefs.create.overload(
-          "java.lang.String",
-          "java.lang.String",
-          "android.content.Context",
-          "androidx.security.crypto.EncryptedSharedPreferences$PrefKeyEncryptionScheme",
-          "androidx.security.crypto.EncryptedSharedPreferences$PrefValueEncryptionScheme"
-        ).call(
-          Prefs,
-          config.preferences,
-          config.alias,
-          context,
-          keys.valueOf("AES256_SIV"),
-          values.valueOf("AES256_GCM")
-        );
+        const prefs = createEncryptedPrefs(Prefs, keys, values, config, context);
         stage = "read";
-        const encryptedNames = plain.getAll().keySet().iterator();
-        const prefixes = [];
-        while (encryptedNames.hasNext()) {
-          const encrypted = String(encryptedNames.next());
-          if (encrypted.startsWith("__androidx_security_crypto_")) continue;
-          const name = String(frida_java_bridge_default.cast(prefs, Prefs).decryptKey(encrypted));
-          if (name.endsWith(config.fields.shared_key)) {
-            prefixes.push(name.slice(0, -config.fields.shared_key.length));
-          }
-        }
-        if (prefixes.length !== 1) {
-          reject(new Error("AMBIGUOUS_KEY_RECORD"));
-          return;
-        }
         const result = {};
-        for (const [field, name] of Object.entries(config.fields)) {
-          const value = prefs.getString(prefixes[0] + name, null);
-          result[field] = value === null ? null : String(value);
+        if (config.identity === "camaps-pstore-v1") {
+          if (!prefs.contains(config.fields.shared_key)) {
+            reject(new Error("AMBIGUOUS_KEY_RECORD"));
+            return;
+          }
+          for (const [field, name] of Object.entries(config.fields)) {
+            result[field] = readScalar(prefs, name);
+          }
+        } else {
+          const encryptedNames = plain.getAll().keySet().iterator();
+          const prefixes = [];
+          while (encryptedNames.hasNext()) {
+            const encrypted = String(encryptedNames.next());
+            if (encrypted.startsWith("__androidx_security_crypto_")) continue;
+            const name = String(frida_java_bridge_default.cast(prefs, Prefs).decryptKey(encrypted));
+            if (name.endsWith(config.fields.shared_key)) {
+              prefixes.push(name.slice(0, -config.fields.shared_key.length));
+            }
+          }
+          if (prefixes.length !== 1) {
+            reject(new Error("AMBIGUOUS_KEY_RECORD"));
+            return;
+          }
+          for (const [field, name] of Object.entries(config.fields)) {
+            result[field] = readScalar(prefs, prefixes[0] + name);
+          }
         }
         const info = context.getPackageManager().getPackageInfo(config.package, 0);
         result.app_version = String(info.versionName.value);

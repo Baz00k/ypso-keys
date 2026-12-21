@@ -137,7 +137,9 @@ class FakeApi:
         target: str,
         *,
         expect_pump: str | None = None,
+        pump_serial: str | None = None,
         frida_server: str | None = None,
+        profile_path: Any = None,
         install: bool = True,
         remote_dir: Any = None,
         progress: Any = None,
@@ -303,7 +305,7 @@ def test_welcome_lists_requirements_cleanly(qtbot: Any, fake: FakeApi) -> None:
     texts = [label.text() for label in window.welcome_page.findChildren(QLabel)]
     all_text = "\n".join(texts)
     assert "device-level Play Integrity" in all_text
-    assert "pump connected in the mylife App" in all_text
+    assert "CamAPS FX or the mylife App" in all_text
     assert "(can be the same phone)" in all_text
     assert "USB debugging turned on" in all_text
     assert "USB cable" in all_text
@@ -620,7 +622,9 @@ def test_transfer_cancel_calls_token_and_waits_for_result(qtbot: Any, fake: Fake
         target: str,
         *,
         expect_pump: str | None = None,
+        pump_serial: str | None = None,
         frida_server: str | None = None,
+        profile_path: Any = None,
         install: bool = True,
         remote_dir: Any = None,
         progress: Any = None,
@@ -690,7 +694,9 @@ def test_transfer_progress_stages_update_status(qtbot: Any, fake: FakeApi) -> No
         target: str,
         *,
         expect_pump: str | None = None,
+        pump_serial: str | None = None,
         frida_server: str | None = None,
+        profile_path: Any = None,
         install: bool = True,
         remote_dir: Any = None,
         progress: Any = None,
@@ -784,7 +790,9 @@ def test_close_while_running_defers_close_until_call_returns(qtbot: Any, fake: F
         target: str,
         *,
         expect_pump: str | None = None,
+        pump_serial: str | None = None,
         frida_server: str | None = None,
+        profile_path: Any = None,
         install: bool = True,
         remote_dir: Any = None,
         progress: Any = None,
@@ -851,3 +859,90 @@ def test_start_over_clears_advanced_inputs(qtbot: Any, fake: FakeApi) -> None:
     assert check.expect_pump_edit.text() == ""
     assert check.frida_edit.text() == api.resolve_frida_server()
     assert not window.prepare_pump_page.confirm_checkbox.isChecked()
+
+
+def test_camaps_device_label_auto_profile_and_copy(qtbot: Any, fake: FakeApi) -> None:
+    seen_profiles: list[Any] = []
+    orig_check = fake.check_source
+    orig_transfer = fake.transfer
+
+    def check_source(
+        serial: str,
+        frida_server: str | None = None,
+        profile_path: Any = None,
+        progress: Any = None,
+    ) -> dict[str, Any]:
+        seen_profiles.append(("check_source", profile_path))
+        return orig_check(serial, frida_server, profile_path, progress)
+
+    def transfer(
+        source: str,
+        target: str,
+        *,
+        expect_pump: str | None = None,
+        pump_serial: str | None = None,
+        frida_server: str | None = None,
+        profile_path: Any = None,
+        install: bool = True,
+        remote_dir: Any = None,
+        progress: Any = None,
+        cancel: Any = None,
+    ) -> dict[str, Any]:
+        seen_profiles.append(("transfer", profile_path))
+        return orig_transfer(
+            source,
+            target,
+            expect_pump=expect_pump,
+            pump_serial=pump_serial,
+            frida_server=frida_server,
+            profile_path=profile_path,
+            install=install,
+            remote_dir=remote_dir,
+            progress=progress,
+            cancel=cancel,
+        )
+
+    fake.devices = [
+        {
+            "serial": "CAM1",
+            "state": "device",
+            "model": "Pixel 9",
+            "android": "15",
+            "mylife_installed": False,
+            "camaps_installed": True,
+            "camaps_profiles": ["camaps-fx-mgdl-v1"],
+            "aaps_version": "4.0.1-plus",
+        }
+    ]
+    fake.check_source = check_source
+    fake.transfer = transfer
+
+    window = open_wizard(qtbot)
+    window.next_button.click()
+    qtbot.waitUntil(
+        lambda: window.phones_page.source_combo.count() == 2 and not window.busy,
+        timeout=2000,
+    )
+    assert "CamAPS FX installed" in window.phones_page.source_combo.itemText(1)
+    window.phones_page.source_combo.setCurrentIndex(1)
+    window.phones_page.target_combo.setCurrentIndex(1)
+    assert window.phones_page.selected_profile() == "camaps"
+
+    window.next_button.click()
+    qtbot.waitUntil(lambda: window.check_page.can_go_next() and not window.busy, timeout=2000)
+    assert ("check_source", "camaps") in seen_profiles
+
+    window.next_button.click()
+    assert (
+        window.prepare_pump_page.confirm_checkbox.text() == "I have connected my pump in CamAPS FX"
+    )
+    window.prepare_pump_page.confirm_checkbox.setChecked(True)
+    window.next_button.click()
+    assert "CamAPS FX" in window.transfer_page.summary_source.text()
+
+    window.transfer_page.start_button.click()
+    qtbot.waitUntil(
+        lambda: window.current_page() is window.done_page and not window.busy,
+        timeout=3000,
+    )
+    assert ("transfer", "camaps") in seen_profiles

@@ -40,20 +40,24 @@ ERRORS: dict[str, str] = {
         "platform-tools on this computer, or point YPSO_KEYS_ADB at the adb program, "
         "then try again."
     ),
+    "ambiguous_profile": (
+        "More than one CamAPS variant is installed on the source phone. Pick a specific "
+        "profile such as camaps-fx-mgdl-v1 or camaps-fx-mmoll-v1 and try again."
+    ),
     "android_user": (
         "The phone is using a different Android user profile. Switch the phone to the "
         "main Android user and try again."
     ),
     "app_data_dir": (
-        "Could not find the mylife App's private data folder on the phone. Check that "
-        "the mylife App is installed for the main Android user and that root access works."
+        "Could not find the source app's private data folder on the phone. Check that "
+        "the app is installed for the main Android user and that root access works."
     ),
     "app_missing": (
-        "The mylife App is not installed for the main Android user on the source phone. "
-        "Install it, sign in, and try again."
+        "The selected source app is not installed for the main Android user on the source "
+        "phone. Install it, sign in, and try again."
     ),
     "app_not_stopped": (
-        "The mylife App could not be closed on the phone. Close it yourself from the "
+        "The source app could not be closed on the phone. Close it yourself from the "
         "phone's recent apps and try again."
     ),
     "bluetooth_state": (
@@ -62,19 +66,19 @@ ERRORS: dict[str, str] = {
     ),
     "cancelled": "Stopped. The phone was put back the way it was.",
     "capture_failed": (
-        "Could not read the session from the mylife App. Make sure the phone is "
-        "unlocked, the mylife App is set up with your pump, and Frida matches the phone."
+        "Could not read the session from the source app. Make sure the phone is "
+        "unlocked, the app is set up with your pump, and Frida matches the phone."
     ),
     "capture_protocol": (
         "The extraction helper sent an unexpected response. Update the tool and try "
         "again, or run doctor to check the setup."
     ),
     "capture_timeout": (
-        "Reading the session from the mylife App took too long. Keep the phone "
+        "Reading the session from the source app took too long. Keep the phone "
         "unlocked and the screen on, then try again."
     ),
     "cleanup_failed": (
-        "Some cleanup steps did not finish. Stop the mylife App, check that Bluetooth "
+        "Some cleanup steps did not finish. Stop the source app, check that Bluetooth "
         "is back to its original state on the phone, and use recover for the source phone."
     ),
     "command_failed": (
@@ -283,10 +287,10 @@ STAGES: dict[str, str] = {
     "downloading": "Downloading Frida server",
     "installing_frida": "Installing Frida server on the source phone",
     "pushing": "Copying Frida server to the phone",
-    "reading_key": "Reading the session from the mylife App",
+    "reading_key": "Reading the session from the source app",
     "saving_session": "Saving the session file",
     "starting_frida": "Starting the Frida service",
-    "stopping_app": "Closing the mylife App",
+    "stopping_app": "Closing the source app",
     "verifying": "Checking the installed Frida server",
     "waiting_for_root": "Waiting for root access. If the phone shows a root prompt, tap Allow",
 }
@@ -302,6 +306,7 @@ NEXT_STEPS: dict[str, str] = {
     ),
     "frida": "Install Frida server on this phone. The app downloads and checks it for you.",
     "mylife": "Install the mylife App on this phone and sign in so it holds the pump's key.",
+    "camaps": "Install CamAPS FX on this phone and connect your pump so it holds the pump's key.",
     "aaps": "Install AAPS with the YpsoPump driver on this phone.",
     "download_folder": (
         "The Download folder on this phone cannot be written over USB. Unlock the phone "

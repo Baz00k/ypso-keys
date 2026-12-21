@@ -1,18 +1,18 @@
 # ypso-keys
 
-Copies a YpsoPump session key from the mylife App on a rooted Android phone to AndroidAPS (AAPS). The session key is the secret an app shares with the pump to talk to it over Bluetooth.
+Copies a YpsoPump session key from the mylife App or CamAPS FX on a rooted Android phone to AndroidAPS (AAPS). The session key is the secret an app shares with the pump to talk to it over Bluetooth.
 
 > **Research software, not a medical device.** The tool can't renew a key or tell whether the pump still accepts it. AAPS checks that during import.
 
-Verified only with mylife App 2.6.1.001 on Android 15 ([details](docs/compatibility.md)). CamAPS is not supported.
+Supports the **mylife App** (verified on 2.6.1.001 on Android 15) and **CamAPS FX / HX** (`--profile camaps`; storage layout verified from APKs `1.4(189).101`–`1.4(193).201`, pending hardware verification). See [compatibility](docs/compatibility.md).
 
 ## Requirements
 
 - A computer with `adb` ([Android platform-tools](https://developer.android.com/tools/releases/platform-tools)). If it isn't found automatically, set `YPSO_KEYS_ADB` to its full path.
-- **Source phone:** rooted, with at least device-level Play Integrity and the mylife App signed in. With Magisk or KernelSU, allow root for **Shell** when asked.
+- **Source phone:** rooted, with at least device-level Play Integrity and the mylife App or CamAPS FX signed in. With Magisk or KernelSU, allow root for **Shell** when asked.
 - **Target phone:** AAPS with the YpsoPump driver from [AndroidAPS-plus](https://github.com/Baz00k/AndroidAPS-plus). No root needed. It can be the same phone as the source.
 - USB debugging enabled and authorized on both phones.
-- An internet connection for the mylife App and for the first run, which downloads `frida-server`, the helper that runs on the source phone.
+- An internet connection for the source app and for the first run, which downloads `frida-server`, the helper that runs on the source phone.
 
 ## Install
 
@@ -30,7 +30,7 @@ For the command line, clone this repository and run `uv tool install .` (Python 
 
 ## Usage
 
-First, stop AAPS from connecting to the pump (force-stop it, or turn off Bluetooth if it runs on a separate phone). Then connect the pump in the mylife App so that it obtains a key.
+First, stop AAPS from connecting to the pump (force-stop it, or turn off Bluetooth if it runs on a separate phone). Then connect the pump in the mylife App or CamAPS FX so that it obtains a key.
 
 The desktop app guides you through the rest. On the command line:
 
@@ -38,6 +38,13 @@ The desktop app guides you through the rest. On the command line:
 ypso-keys devices --details    # find the phones' serial numbers
 ypso-keys doctor   --source SOURCE_SERIAL --target TARGET_SERIAL    # check both phones
 ypso-keys transfer --source SOURCE_SERIAL --target TARGET_SERIAL
+```
+
+For **CamAPS FX / HX**, pass `--profile camaps` (auto-detects the installed variant) or a specific built-in profile ID such as `camaps-fx-mgdl-v1`, `camaps-fx-mmoll-v1`, or `camaps-fx-mmoll-ca-v1` (see [profiles](docs/profiles.md)):
+
+```sh
+ypso-keys doctor   --source SOURCE_SERIAL --target TARGET_SERIAL --profile camaps
+ypso-keys transfer --source SOURCE_SERIAL --target TARGET_SERIAL --profile camaps
 ```
 
 `transfer` installs `frida-server` if needed, saves the key to a session file on the computer and copies that file to the target phone's `Download` folder.
@@ -71,8 +78,8 @@ Run `ypso-keys COMMAND --help` for options. Every command accepts `--json`. Sess
 
 ## Safety
 
-- Extraction never contacts the pump or the mylife backend. Bluetooth on the source phone is turned off during extraction and restored afterwards.
-- The mylife App is held paused while its data is read. The run fails if its encrypted preferences change, or if it doesn't find exactly one key and one pump.
+- Extraction never contacts the pump or any vendor backend. Bluetooth on the source phone is turned off during extraction and restored afterwards.
+- The source app is held paused while its data is read. The run fails if its encrypted preferences change, or if it doesn't find exactly one key and one pump.
 - Credentials, the app's private keys and read/write counters are never exported.
 - The `frida-server` download is checked against a pinned SHA-256.
 

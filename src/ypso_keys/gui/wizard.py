@@ -51,6 +51,7 @@ class Wizard(QMainWindow):
 
         self.source: str | None = None
         self.target: str | None = None
+        self.source_profile: str | None = None
         self.result: dict[str, Any] | None = None
 
         self.runner = TaskRunner(self)
@@ -107,6 +108,9 @@ class Wizard(QMainWindow):
     @property
     def closing(self) -> bool:
         return self._closing
+
+    def source_app_name(self) -> str:
+        return "CamAPS FX" if self.source_profile == "camaps" else "mylife App"
 
     def current_page(self) -> WizardPage:
         page = self.stack.currentWidget()
@@ -209,6 +213,7 @@ class Wizard(QMainWindow):
                 return
             self.source = source
             self.target = target
+            self.source_profile = self.phones_page.selected_profile()
         index = self.stack.currentIndex()
         if index + 1 < self.stack.count():
             self.go_to(index + 1)
@@ -236,6 +241,7 @@ class Wizard(QMainWindow):
             return
         self.source = None
         self.target = None
+        self.source_profile = None
         self.result = None
         self.phones_page.reset()
         self.check_page.reset()

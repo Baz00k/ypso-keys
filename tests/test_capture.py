@@ -458,3 +458,85 @@ def test_run_worker_returns_output(monkeypatch):
     monkeypatch.setattr(capture_module, "worker_command", lambda: [sys.executable, "-c", script])
     result = capture_module.run_worker(b"ok", Reporter())
     assert (result.returncode, result.stdout) == (0, b"OK")
+
+
+class FakeCamApsDonor(FakeDonor):
+    def __init__(self, pstore_files: list[str], package: str = "com.camdiab.fx_alert.mgdl"):
+        super().__init__()
+        self.pstore_files = pstore_files
+        self.package = package
+
+    def shell(self, command):
+        if command.startswith("dumpsys package "):
+            return f"    dataDir=/data/user/0/{self.package}\n".encode()
+        return super().shell(command)
+
+    def root(self, command):
+        if command.startswith("ls -1 "):
+            return ("\n".join(self.pstore_files) + "\n").encode()
+        return super().root(command)
+
+
+def test_camaps_capture_resolves_pstore_and_preserves_digest(monkeypatch):
+    from ypso_keys.model import pstore_hash_for_mac
+
+    mac = "EC:2A:F0:00:00:2A"
+    pstore_hash = pstore_hash_for_mac(mac)
+    donor = FakeCamApsDonor([f"{pstore_hash}.pstore.xml", "proregia_prefs.xml"])
+    seen_request: dict[str, object] = {}
+
+    def worker(request, _reporter):
+        payload = json.loads(request)
+        seen_request.update(payload["config"])
+        out = json.dumps(
+            {
+                "ok": True,
+                "data": {
+                    "shared_key": "22" * 32,
+                    "created_at": "1771000000000",
+                    "reboot_counter": "3",
+                    "app_version": "1.4(193).111",
+                },
+            }
+        ).encode()
+        return subprocess.CompletedProcess([], 0, out, b"")
+
+    monkeypatch.setattr(capture_module, "run_worker", worker)
+    data = capture(donor, profile("camaps-fx-mgdl-v1"), SERVER)
+    assert seen_request["preferences"] == f"{pstore_hash}.pstore"
+    assert seen_request["preferences_path"] == f"shared_prefs/{pstore_hash}.pstore.xml"
+    assert data["pstore_hash"] == pstore_hash
+    assert donor.bt is True
+
+
+def test_camaps_capture_missing_pstore_fails():
+    donor = FakeCamApsDonor(["proregia_prefs.xml"])
+    with pytest.raises(ToolError) as err:
+        capture(donor, profile("camaps-fx-mgdl-v1"), SERVER)
+    assert err.value.code == "capture_failed"
+    assert "PREFERENCES_MISSING" in str(err.value)
+
+
+def test_camaps_capture_multiple_pstore_requires_expect_pump(monkeypatch):
+    from ypso_keys.model import pstore_hash_for_mac
+
+    h1 = pstore_hash_for_mac("EC:2A:F0:00:00:01")
+    h2 = pstore_hash_for_mac("EC:2A:F0:00:00:02")
+    donor = FakeCamApsDonor([f"{h1}.pstore.xml", f"{h2}.pstore.xml"])
+
+    with pytest.raises(ToolError) as err:
+        capture(donor, profile("camaps-fx-mgdl-v1"), SERVER)
+    assert err.value.code == "capture_failed"
+    assert "AMBIGUOUS_KEY_RECORD" in str(err.value)
+
+    seen_prefs: list[str] = []
+
+    def worker(request, _reporter):
+        seen_prefs.append(json.loads(request)["config"]["preferences"])
+        out = json.dumps({"ok": True, "data": {"shared_key": "22" * 32}}).encode()
+        return subprocess.CompletedProcess([], 0, out, b"")
+
+    monkeypatch.setattr(capture_module, "run_worker", worker)
+    data = capture(donor, profile("camaps-fx-mgdl-v1"), SERVER, expected_mac="EC:2A:F0:00:00:02")
+    assert seen_prefs == [f"{h2}.pstore"]
+    assert data["pstore_hash"] == h2

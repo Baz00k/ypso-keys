@@ -24,6 +24,7 @@ def mac_address(value: Any) -> str:
 KEY_LIFETIME = timedelta(days=28)
 AAPS_SERIAL = re.compile(r"10\d{6}")
 SERIAL_BASE = 10_000_000
+PSTORE_HASH = re.compile(r"[0-9A-Fa-f]{64}")
 
 
 def aaps_identity_ok(serial: str, mac: str) -> bool:
@@ -37,6 +38,50 @@ def aaps_identity_ok(serial: str, mac: str) -> bool:
     offset = int(serial) - SERIAL_BASE
     expected = "EC:2A:F0:%02X:%02X:%02X" % (offset >> 16, (offset >> 8) & 0xFF, offset & 0xFF)
     return mac.upper() == expected
+
+
+def pstore_hash_for_mac(mac: str) -> str:
+    """CamAPS FX ProBluetooth `.pstore` filename stem: uppercase SHA-256 of the 6-byte MAC."""
+    normalized = mac_address(mac)
+    return hashlib.sha256(bytes.fromhex(normalized.replace(":", ""))).hexdigest().upper()
+
+
+def resolve_camaps_pstore_identity(
+    pstore_hash: Any,
+    expected_mac: str | None = None,
+    explicit_serial: str | None = None,
+) -> tuple[str, str]:
+    """Recover ``(mac, serial)`` from a CamAPS ``<64-hex>.pstore`` filename hash."""
+    if not isinstance(pstore_hash, str) or not PSTORE_HASH.fullmatch(pstore_hash):
+        raise ValueError
+    target = bytes.fromhex(pstore_hash)
+    if expected_mac is not None:
+        mac = mac_address(expected_mac)
+        if hashlib.sha256(bytes.fromhex(mac.replace(":", ""))).digest() != target:
+            raise ToolError("pump_mismatch", "Stored pump identity does not match --expect-pump.")
+        if mac.startswith("EC:2A:F0:"):
+            offset = int(mac[9:].replace(":", ""), 16)
+            if 0 <= offset < 1_000_000:
+                return mac, str(SERIAL_BASE + offset)
+        if explicit_serial is not None:
+            return mac, explicit_serial
+        raise ValueError
+    sha = hashlib.sha256
+    buf = bytearray(b"\xec\x2a\xf0\x00\x00\x00")
+    for hi in range(16):
+        buf[3] = hi
+        for mid in range(256):
+            base = (hi << 16) | (mid << 8)
+            if base >= 1_000_000:
+                break
+            buf[4] = mid
+            limit = min(256, 1_000_000 - base)
+            for lo in range(limit):
+                buf[5] = lo
+                if sha(buf).digest() == target:
+                    mac = f"EC:2A:F0:{hi:02X}:{mid:02X}:{lo:02X}"
+                    return mac, str(SERIAL_BASE + (base | lo))
+    raise ValueError
 
 
 def key_bytes(value: Any, encoding: str = "hex") -> bytes:
@@ -224,6 +269,10 @@ def normalize(
                 raise ToolError(
                     "pump_mismatch", "Stored pump identity does not match --expect-pump."
                 )
+        elif config["identity"] == "camaps-pstore-v1":
+            mac, serial = resolve_camaps_pstore_identity(
+                raw["pstore_hash"], expected_mac, explicit_serial
+            )
         else:
             if expected_mac is None or explicit_serial is None:
                 raise ToolError(
