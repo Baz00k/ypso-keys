@@ -93,6 +93,7 @@ QComboBox, QLineEdit {{
     min-height: 18px;
 }}
 QComboBox {{
+    combobox-popup: 0;
     padding-right: 30px;
 }}
 QComboBox::drop-down {{
@@ -103,6 +104,18 @@ QComboBox::drop-down {{
     border-top-right-radius: 7px;
     border-bottom-right-radius: 7px;
     background: transparent;
+}}
+QComboBox QAbstractItemView {{
+    background: {SURFACE};
+    border: 1px solid {BORDER};
+    padding: 4px;
+    outline: 0;
+    selection-background-color: #e5ecfb;
+    selection-color: {TEXT};
+}}
+QComboBox QAbstractItemView::item {{
+    padding: 6px 8px;
+    min-height: 20px;
 }}
 QComboBox:focus, QLineEdit:focus {{ border-color: {ACCENT}; }}
 QLabel#statusChip {{
@@ -142,6 +155,13 @@ class FlatComboBox(QComboBox):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+
+    def showPopup(self) -> None:
+        view = self.view()
+        if view is not None:
+            view.updateGeometry()
+            view.setMinimumWidth(self.width())
+        super().showPopup()
 
     def paintEvent(self, event: QPaintEvent) -> None:
         super().paintEvent(event)
