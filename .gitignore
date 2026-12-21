@@ -14,3 +14,4 @@ htmlcov/
 secrets/
 .env
 *.local.json
+frida-server-*.xz

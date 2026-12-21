@@ -1,20 +1,33 @@
 # Architecture
 
 ```text
-CLI
- ├─ profile validation
- ├─ Android lifecycle capture ─ bounded Frida worker ─ source adapter
- ├─ canonical Session validation
- ├─ private session storage
- └─ destination adapter (AndroidAPS): session file to shared Downloads
-    └─ legacy SharedPreferences writer for old drivers
+front end (CLI today, graphical app later)
+ └─ api: the operations a front end drives
+     ├─ profile validation
+     ├─ frida-server install (checksum-pinned download, cached, pushed to source)
+     ├─ Android lifecycle capture ─ bounded Frida worker ─ source adapter
+     ├─ canonical Session validation
+     ├─ private session storage
+     └─ destination adapter (AndroidAPS): session file to shared Downloads
+        └─ legacy SharedPreferences writer for old drivers
 ```
+
+`api.py` holds every operation as a plain function: it takes plain values, returns a
+JSON-ready dict, raises `ToolError` with a stable `code`, and never prints, exits, reads
+`sys.argv`, or prompts. The CLI (`cli.py`) only parses arguments and prints; a future
+graphical app calls the same `api` functions. Long operations take a `progress` callback
+of short stage names. See [ui.md](ui.md).
+
+`paths.py` resolves the per-user state and cache folders on Windows, macOS and Linux and
+holds the device lock. `adb.py` finds `adb`, detects how a phone grants root (direct
+`adb root`, `su -c` for Magisk/KernelSU, `su 0` for AOSP), and reads Bluetooth and
+listening-port state in a way that holds across Android versions.
 
 The only worker so far reads AndroidX EncryptedSharedPreferences. It starts the source app paused and installs its hooks (small pieces of code that watch the app) before the app resumes. It holds the app's main thread before `Application.attach`, so the app never starts normally, and it reads only the values the profile names. The query that finds which pump the key belongs to depends on the source app.
 
 ADB handles starting and stopping the app and cleanup. Frida runs in a separate process on the computer, so every call to it has a hard time limit. A private journal lets cleanup finish even if the computer was interrupted.
 
-The tool finds the app's data folders at runtime from the installed package. The source profile lists which files inside the app to use. You supply the `frida-server` location and the folder where sessions are saved.
+The tool finds the app's data folders at runtime from the installed package. The source profile lists which files inside the app to use. The matching `frida-server` is downloaded against a pinned SHA-256, cached, and pushed to the source phone (`frida_server.py`); an advanced user may still supply a path instead. Sessions are saved in a private per-user folder by default.
 
 A session holds the pump's Bluetooth address, the 32-byte shared key, the key date from the source app, the capture date, an optional reboot counter, and adapter details that do not identify a device. It never holds source-device identifiers, credentials, private keys, or read and write counters.
 

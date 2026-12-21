@@ -1,32 +1,32 @@
+"""Command-line front end. All real work lives in ``api``; this only parses and prints."""
+
 from __future__ import annotations
 
 import argparse
 import json
-import os
-import shlex
 import signal
 import sys
-from datetime import datetime, timezone
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Callable, NoReturn
+from typing import Any, NoReturn
 
-import frida
-
-from .aaps import (
-    DEFAULT_PACKAGE,
-    DEFAULT_PREFERENCES,
-    DOWNLOADS,
-    import_ready,
-    import_session,
-    merge_preferences,
-    push_session,
-)
-from .adb import Adb, devices
-from .capture import capture, recover, state_dir
+from . import __version__, api, messages
+from .aaps import DEFAULT_PACKAGE, DEFAULT_PREFERENCES, DOWNLOADS, import_session, merge_preferences
+from .adb import Adb
 from .errors import ToolError
-from .model import Session, mac_address, normalize
-from .profiles import profile
+from .model import Session
+from .progress import Progress
 from .storage import read_private, write_private
+
+# Where the CLI has a command for a next step, say which.
+CLI_STEPS = {
+    "frida": "Install the matching frida-server: ypso-keys install-frida --source SERIAL",
+}
+
+SERVER_HELP = (
+    "frida-server path on the source phone; defaults to YPSO_KEYS_FRIDA_SERVER or the "
+    "folder install-frida manages"
+)
 
 
 class Parser(argparse.ArgumentParser):
@@ -36,27 +36,34 @@ class Parser(argparse.ArgumentParser):
 
 
 def parser() -> argparse.ArgumentParser:
-    p = Parser(description="Recover a stored YpsoPump session from a rooted Android source device.")
+    p = Parser(description="Copy a YpsoPump session key from the mylife App to AndroidAPS.")
     p.add_argument(
         "--json",
         action="store_true",
         help="Emit one redacted JSON result (also accepted after command)",
     )
-    p.add_argument("--version", action="version", version="ypso-keys 0.2.1")
+    p.add_argument("--version", action="version", version=f"ypso-keys {__version__}")
     commands = p.add_subparsers(dest="command", required=True, parser_class=Parser)
     for name, help_text in (
         ("devices", "List all ADB devices without choosing one"),
         ("doctor", "Read-only source and optional target checks"),
+        ("install-frida", "Install the matching frida-server on the source phone"),
+        ("transfer", "Do everything: prepare source, extract, copy to the AAPS phone"),
         ("extract", "Recover the existing session; source Bluetooth is temporarily disabled"),
         ("inspect", "Validate a session and show metadata, never its key"),
         ("push-aaps", "Copy a session file to the AAPS phone's Downloads folder"),
+        ("remove-aaps-copy", "Delete the session copy from the AAPS phone after import"),
+        ("recover", "Finish cleanup after an interrupted source extraction"),
         ("export-aaps", "Legacy: write AAPS preferences for old drivers"),
         ("import-aaps", "Legacy: write AAPS preferences via run-as on a debuggable build"),
-        ("recover", "Finish cleanup after an interrupted source extraction"),
     ):
         sub = commands.add_parser(name, help=help_text)
         sub.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
-        if name in ("doctor", "extract", "recover"):
+        if name == "devices":
+            sub.add_argument(
+                "--details", action="store_true", help="Show model, Android, mylife and AAPS"
+            )
+        if name in ("doctor", "extract", "recover", "install-frida", "transfer"):
             sub.add_argument(
                 "--source", required=True, help="Exact ADB serial of rooted source device"
             )
@@ -64,34 +71,49 @@ def parser() -> argparse.ArgumentParser:
             sub.add_argument(
                 "--profile", type=Path, help="Explicit source adapter JSON; defaults to mylife MAUI"
             )
+        if name in ("doctor", "extract", "install-frida", "transfer"):
+            sub.add_argument("--frida-server", help=SERVER_HELP)
+        if name == "install-frida":
             sub.add_argument(
-                "--frida-server",
-                help="Absolute frida-server path on source; or set YPSO_KEYS_FRIDA_SERVER",
+                "--from-file",
+                type=Path,
+                help="Use a downloaded frida-server .xz instead of downloading it",
             )
         if name == "doctor":
             sub.add_argument(
                 "--target", help="Optional AAPS phone to check for the file-import route"
             )
             sub.add_argument("--aaps-package", default=DEFAULT_PACKAGE)
+        if name == "transfer":
+            sub.add_argument("--target", required=True, help="Exact ADB serial of the AAPS phone")
+            sub.add_argument(
+                "--no-install",
+                action="store_true",
+                help="Fail instead of installing frida-server when it is missing",
+            )
+        if name in ("extract", "transfer"):
+            sub.add_argument("--expect-pump", help="Reject a different pump MAC")
         if name == "extract":
             sub.add_argument(
                 "--output",
                 type=Path,
                 help="New 0600 file; defaults to the configured application state directory",
             )
-            sub.add_argument("--expect-pump", help="Reject a different pump MAC")
             sub.add_argument(
                 "--pump-serial", help="Required only for profiles using explicit identity"
             )
         if name in ("inspect", "push-aaps", "export-aaps", "import-aaps"):
             sub.add_argument("session", type=Path)
-        if name == "push-aaps":
+        if name in ("push-aaps", "remove-aaps-copy"):
             sub.add_argument("--target", required=True, help="Exact ADB serial of the AAPS phone")
+        if name in ("push-aaps", "transfer"):
             sub.add_argument(
                 "--remote-dir",
                 default=DOWNLOADS,
                 help="Shared folder on the AAPS phone; defaults to /sdcard/Download",
             )
+        if name == "remove-aaps-copy":
+            sub.add_argument("remote_path", help="remote_path printed by push-aaps or transfer")
         if name in ("export-aaps", "import-aaps"):
             sub.add_argument(
                 "--status-only",
@@ -114,88 +136,65 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
-def doctor(args: argparse.Namespace) -> dict[str, Any]:
-    config = profile(args.profile)
-    server = args.frida_server or os.environ.get("YPSO_KEYS_FRIDA_SERVER")
-    if not server:
-        raise ToolError(
-            "frida_server_required", "Pass --frida-server or set YPSO_KEYS_FRIDA_SERVER."
-        )
-    adb = Adb(args.source)
-    adb.ready()
-    checks: dict[str, Any] = {"source": args.source, "profile": config["id"]}
-    actions: list[tuple[str, Callable[[], bool]]] = [
-        ("root", lambda: adb.root("id -u").strip() == b"0"),
-        (
-            "frida_version_match",
-            lambda: (
-                adb.root(shlex.quote(server) + " --version").decode().strip() == frida.__version__
-            ),
-        ),
-        (
-            "app_installed",
-            lambda: adb.shell(f"pm path --user 0 {config['package']}").startswith(b"package:"),
-        ),
-    ]
-    for name, action in actions:
-        try:
-            checks[name] = action()
-        except ToolError:
-            checks[name] = False
-    checks["bluetooth_on"] = adb.bluetooth_on()
-    checks["host_frida"] = frida.__version__
-    checks["ready"] = all(checks[name] for name in ("root", "frida_version_match", "app_installed"))
-    if args.target:
-        target = Adb(args.target)
-        target.ready()
-        checks["target"] = args.target
-        checks["aaps_import_available"] = import_ready(target, args.aaps_package)
-    return checks
+def progress_printer(json_mode: bool) -> Progress | None:
+    if json_mode:
+        return None
+
+    def show(stage: str, *transferred: int | None) -> None:
+        if not transferred:  # Byte counts are for graphical progress bars.
+            print("... " + messages.stage_text(stage), file=sys.stderr, flush=True)
+
+    return show
 
 
-def dispatch(args: argparse.Namespace) -> dict[str, Any]:
+def dispatch(args: argparse.Namespace, progress: Progress | None = None) -> Mapping[str, Any]:
     if args.command == "devices":
-        return {"devices": devices()}
+        return {"devices": api.list_devices(args.details)}
     if args.command == "doctor":
-        return doctor(args)
+        checks: dict[str, Any] = dict(
+            api.check_source(args.source, args.frida_server, args.profile, progress)
+        )
+        if args.target:
+            target = api.check_target(args.target, args.aaps_package)
+            checks["target"] = args.target
+            checks["aaps_version"] = target["aaps_version"]
+            checks["aaps_import_available"] = target["aaps_import_available"]
+            checks["next_steps"] = checks["next_steps"] + target["next_steps"]
+        checks["advice"] = [
+            CLI_STEPS.get(step) or messages.next_step_text(step) for step in checks["next_steps"]
+        ]
+        return checks
+    if args.command == "install-frida":
+        return api.install_frida(args.source, args.frida_server, args.from_file, progress)
+    if args.command == "transfer":
+        return api.transfer(
+            args.source,
+            args.target,
+            expect_pump=args.expect_pump,
+            frida_server=args.frida_server,
+            install=not args.no_install,
+            remote_dir=args.remote_dir,
+            progress=progress,
+        )
     if args.command == "recover":
-        return recover(Adb(args.source))
+        return api.recover(args.source)
     if args.command == "extract":
-        config = profile(args.profile)
-        expected = mac_address(args.expect_pump) if args.expect_pump else None
-        output = args.output or state_dir() / (
-            datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ") + ".session.json"
+        return api.extract(
+            args.source,
+            expect_pump=args.expect_pump,
+            pump_serial=args.pump_serial,
+            output=args.output,
+            frida_server=args.frida_server,
+            profile_path=args.profile,
+            progress=progress,
         )
-        if output.exists() or output.is_symlink():
-            raise ToolError("output_exists", "Output already exists; choose a new filename.")
-        if not output.parent.is_dir():
-            raise ToolError(
-                "output_directory", "Create the output parent directory before extracting."
-            )
-        server = args.frida_server or os.environ.get("YPSO_KEYS_FRIDA_SERVER")
-        if not server:
-            raise ToolError(
-                "frida_server_required", "Pass --frida-server or set YPSO_KEYS_FRIDA_SERVER."
-            )
-        raw = capture(Adb(args.source), config, server)
-        session = normalize(raw, config, expected, args.pump_serial)
-        write_private(output, session.document())
-        return {**session.summary(), "output": str(output), "source_app_stopped": True}
-    session = Session.load(read_private(args.session))
+    if args.command == "remove-aaps-copy":
+        return api.remove_copy(args.target, args.remote_path)
     if args.command == "inspect":
-        return session.summary()
+        return api.inspect(args.session)
     if args.command == "push-aaps":
-        remote = push_session(
-            Adb(args.target), session.document(), args.session.name, args.remote_dir
-        )
-        return {
-            **session.summary(),
-            "target": args.target,
-            "remote_path": remote,
-            "aaps_import": (
-                "YpsoPump Preferences > Pump connection setup > Import file from ypso-keys"
-            ),
-        }
+        return api.push(args.session, args.target, args.remote_dir, progress)
+    session = Session.load(read_private(args.session))
     if args.command == "export-aaps":
         write_private(args.output, merge_preferences(b"", session))
         return {
@@ -224,45 +223,39 @@ def interrupted(signum: int, frame: Any) -> None:
     raise KeyboardInterrupt
 
 
+def fail(json_mode: bool, code: str, message: str, status: int) -> NoReturn:
+    result = {"ok": False, "error": {"code": code, "message": message}}
+    print(json.dumps(result), file=sys.stdout if json_mode else sys.stderr)
+    sys.exit(status)
+
+
 def main() -> None:
     json_mode = "--json" in sys.argv
     signal.signal(signal.SIGTERM, interrupted)
     try:
         args = parser().parse_args()
-        result = {"ok": True, "command": args.command, **dispatch(args)}
+        result = {
+            "ok": True,
+            "command": args.command,
+            **dispatch(args, progress_printer(json_mode)),
+        }
         print(json.dumps(result, indent=None if json_mode else 2))
     except ToolError as error:
-        result = {"ok": False, "error": {"code": error.code, "message": str(error)}}
-        print(json.dumps(result), file=sys.stdout if json_mode else sys.stderr)
-        sys.exit(2 if error.code == "usage" else 1)
+        fail(json_mode, error.code, str(error), 2 if error.code == "usage" else 1)
     except KeyboardInterrupt:
-        print(
-            json.dumps(
-                {
-                    "ok": False,
-                    "error": {
-                        "code": "interrupted",
-                        "message": "Interrupted; run recover with the source serial if cleanup was incomplete.",
-                    },
-                }
-            ),
-            file=sys.stdout if json_mode else sys.stderr,
+        fail(
+            json_mode,
+            "interrupted",
+            "Interrupted; run recover with the source serial if cleanup was incomplete.",
+            130,
         )
-        sys.exit(130)
     except Exception:
-        print(
-            json.dumps(
-                {
-                    "ok": False,
-                    "error": {
-                        "code": "unexpected",
-                        "message": "Unexpected failure; sensitive diagnostics suppressed. Run recover, then doctor.",
-                    },
-                }
-            ),
-            file=sys.stdout if json_mode else sys.stderr,
+        fail(
+            json_mode,
+            "unexpected",
+            "Unexpected failure; sensitive diagnostics suppressed. Run recover, then doctor.",
+            1,
         )
-        sys.exit(1)
 
 
 if __name__ == "__main__":

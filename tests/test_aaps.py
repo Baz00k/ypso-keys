@@ -1,10 +1,17 @@
 import hashlib
+import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
 
-from ypso_keys.aaps import import_session, merge_preferences, push_session
+from ypso_keys.aaps import (
+    aaps_version,
+    import_session,
+    merge_preferences,
+    push_session,
+    remove_pushed,
+)
 from ypso_keys.errors import ToolError
 
 
@@ -88,7 +95,8 @@ def test_import_stdin_backup_readback_and_no_launch(session, tmp_path, monkeypat
     backup = tmp_path / "backup"
     import_session(target, session, backup)
     assert b'"other"' in backup.read_bytes()
-    assert backup.stat().st_mode & 0o777 == 0o600
+    if sys.platform != "win32":  # Windows has no POSIX permission bits.
+        assert backup.stat().st_mode & 0o777 == 0o600
     assert session.shared_key.hex().encode() in target.written
     assert all(session.shared_key.hex() not in call for call in target.calls)
     assert all("am start" not in call for call in target.calls)
@@ -106,7 +114,11 @@ def test_readback_mismatch_is_failure_with_backup(session, tmp_path, monkeypatch
 class FakePushTarget:
     serial = "target456"
 
-    def __init__(self, exists=False, directory=True, corrupt=False, hash_available=True):
+    def __init__(
+        self, exists=False, directory=True, corrupt=False, hash_available=True, keep=False
+    ):
+        self.keep = keep
+        self.scanned = []
         self.exists = exists
         self.directory = directory
         self.corrupt = corrupt
@@ -131,6 +143,11 @@ class FakePushTarget:
         if "wc -c <" in command:
             return str(len(self.pushed)).encode()
         if command.startswith(("mv ", "rm ")):
+            if command.startswith("rm ") and not self.keep:
+                self.exists = False
+            return b""
+        if command.startswith("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE"):
+            self.scanned.append(command)
             return b""
         raise AssertionError(command)
 
@@ -185,3 +202,67 @@ def test_push_rejects_unsafe_remote_paths(session, tmp_path, monkeypatch):
     with pytest.raises(ToolError):
         push_session(target, session.document(), "session.json", "/sdcard/../Download")
     assert not target.calls
+
+
+def test_push_asks_media_store_to_index_the_copy(session, tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    target = FakePushTarget()
+    push_session(target, session.document(), "x.session.json")
+    assert target.scanned == [
+        "am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE"
+        " -d file:///sdcard/Download/x.session.json"
+    ]
+
+
+def test_remove_pushed_copy(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    target = FakePushTarget(exists=True)
+    assert remove_pushed(target, "/sdcard/Download/x.session.json") is True
+    assert "rm -f /sdcard/Download/x.session.json" in target.calls
+    assert target.scanned
+    assert remove_pushed(target, "/sdcard/Download/x.session.json") is False
+
+
+def test_remove_pushed_reports_failure(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    target = FakePushTarget(exists=True, keep=True)
+    with pytest.raises(ToolError) as error:
+        remove_pushed(target, "/sdcard/Download/x.session.json")
+    assert error.value.code == "remove_failed"
+
+
+@pytest.mark.parametrize(
+    "remote",
+    [
+        "/sdcard/Download/notes.txt",
+        "/sdcard/../x.session.json",
+        "x.session.json",
+        "/x.session.json",
+        "/sdcard/Download/a b.session.json",
+        "/data/local/tmp/x.session.json",
+        "/data/data/info.nightscout.androidaps/x.session.json",
+    ],
+)
+def test_remove_pushed_refuses_other_files(remote, tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    target = FakePushTarget(exists=True)
+    with pytest.raises(ToolError):
+        remove_pushed(target, remote)
+    assert not target.calls
+
+
+class FakeDumpsys:
+    def __init__(self, output):
+        self.output = output
+
+    def shell(self, command, *, data=None):
+        if isinstance(self.output, Exception):
+            raise self.output
+        return self.output
+
+
+def test_aaps_version():
+    dump = b"Packages:\n  Package [info.nightscout.androidaps]\n    versionName=4.0.1-plus\n"
+    assert aaps_version(FakeDumpsys(dump)) == "4.0.1-plus"
+    assert aaps_version(FakeDumpsys(b"")) is None
+    assert aaps_version(FakeDumpsys(ToolError("command_failed", "x"))) is None

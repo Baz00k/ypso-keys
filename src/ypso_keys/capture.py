@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import json
 import os
@@ -9,15 +8,17 @@ import shlex
 import subprocess
 import sys
 import time
-from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 import frida
 
-from .adb import Adb
+from .adb import NO_WINDOW, Adb
 from .errors import ToolError
+from .paths import device_lock, state_dir
+from .progress import CancelToken, Progress, Reporter
 from .storage import read_private, write_private
+from .worker import WORKER_FLAG
 
 PORT = 27083
 
@@ -173,34 +174,73 @@ def recover(adb: Adb) -> dict[str, Any]:
         }
 
 
-def state_dir() -> Path:
-    configured = os.environ.get("YPSO_KEYS_STATE_DIR")
-    if configured:
-        path = Path(configured).expanduser()
-    else:
-        root = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state")))
-        path = root / "ypso-keys"
-    path.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if path.is_symlink() or path.stat().st_uid != os.getuid() or path.stat().st_mode & 0o077:
-        raise ToolError("state_permissions", "State directory must be owned by you with mode 0700.")
-    return path
+# Stages reported to an optional progress callback, in order. A UI can map them to text.
+STAGES = (
+    "checking_source",
+    "stopping_app",
+    "bluetooth_off",
+    "starting_frida",
+    "reading_key",
+    "cleaning_up",
+)
 
 
-@contextmanager
-def device_lock(serial: str) -> Iterator[None]:
-    name = hashlib.sha256(serial.encode()).hexdigest()[:24]
-    fd = os.open(state_dir() / (name + ".lock"), os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+def worker_command() -> list[str]:
+    """How to start the isolated Frida worker.
+
+    A packaged app (PyInstaller and similar set ``sys.frozen``) has no ``-m``; its entry
+    point must call ``ypso_keys.worker.run_if_requested()`` first thing.
+    """
+    if getattr(sys, "frozen", False):
+        return [sys.executable, WORKER_FLAG]
+    return [sys.executable, "-m", "ypso_keys.worker"]
+
+
+WORKER_TIMEOUT = 45
+
+
+def run_worker(request: bytes, reporter: Reporter) -> subprocess.CompletedProcess[bytes]:
+    """Run the Frida worker; stop it early when the run is cancelled."""
+    process = subprocess.Popen(
+        worker_command(),
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        creationflags=NO_WINDOW,
+    )
+    deadline = time.monotonic() + WORKER_TIMEOUT
+    data: bytes | None = request
     try:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise ToolError("device_busy", "Another ypso-keys operation owns this phone.") from None
-        yield
+        while True:
+            try:
+                stdout, _ = process.communicate(data, timeout=0.2)
+                return subprocess.CompletedProcess(process.args, process.returncode, stdout, b"")
+            except subprocess.TimeoutExpired:
+                data = None
+            if reporter.cancelled:
+                reporter.check()
+            if time.monotonic() > deadline:
+                raise ToolError(
+                    "capture_timeout", "Extraction timed out; source cleanup was attempted."
+                )
     finally:
-        os.close(fd)
+        if process.poll() is None:
+            process.kill()
+            process.communicate()
 
 
-def capture(adb: Adb, config: dict[str, Any], server: str) -> dict[str, Any]:
+def capture(
+    adb: Adb,
+    config: dict[str, Any],
+    server: str,
+    progress: Progress | None = None,
+    cancel: CancelToken | None = None,
+) -> dict[str, Any]:
+    """Read the source app's stored session. Cancellation is honoured between steps and
+    while the worker runs; cleanup always runs in full and is never cancelled."""
+    reporter = Reporter(progress, cancel)
+    report = reporter.stage
+
     if not re.fullmatch(r"/[A-Za-z0-9_./-]+", server):
         raise ToolError(
             "invalid_server", "Frida server must be an absolute Android executable path."
@@ -213,6 +253,7 @@ def capture(adb: Adb, config: dict[str, Any], server: str) -> dict[str, Any]:
                 "recovery_required",
                 "A prior extraction was interrupted. Run recover --source SERIAL first.",
             )
+        report("checking_source")
         adb.ready()
         if adb.root("id -u").strip() != b"0":
             raise ToolError("root_required", "Extraction requires root on the source device.")
@@ -232,13 +273,17 @@ def capture(adb: Adb, config: dict[str, Any], server: str) -> dict[str, Any]:
         journal(path, record)
         try:
             # Force-stop before disabling Bluetooth; no app is spawned until OFF is verified.
+            report("stopping_app")
             adb.stop(package)
             original_digest = preference_digest(adb, config)
+            report("bluetooth_off")
             adb.set_bluetooth(False)
             # Refuse a busy endpoint: we must own the server we later stop.
-            if adb.root(f"ss -ltn | grep -E ':{PORT} ' || true").strip():
+            if adb.port_listening(PORT):
                 raise ToolError("frida_port_busy", "Dedicated Frida port 27083 is already in use.")
-            command = f"{shlex.quote(server)} -l 127.0.0.1:{PORT} >/dev/null 2>&1 & echo $!"
+            # nohup: some su implementations hang up their children when the shell exits.
+            report("starting_frida")
+            command = f"nohup {shlex.quote(server)} -l 127.0.0.1:{PORT} >/dev/null 2>&1 & echo $!"
             raw_pid = adb.root(command).strip()
             if not raw_pid.isdigit() or int(raw_pid) < 2:
                 raise ToolError("frida_start", "Could not determine owned Frida server PID.")
@@ -252,22 +297,13 @@ def capture(adb: Adb, config: dict[str, Any], server: str) -> dict[str, Any]:
             record["port"] = port
             journal(path, record)
             deadline = time.monotonic() + 5
-            while not adb.root(f"ss -ltn | grep -E ':{PORT} ' || true").strip():
+            while not adb.port_listening(PORT):
                 if time.monotonic() > deadline:
                     raise ToolError("frida_start", "Frida server did not start listening.")
                 time.sleep(0.2)
             request = json.dumps({"address": f"127.0.0.1:{port}", "config": config}).encode()
-            try:
-                result = subprocess.run(
-                    [sys.executable, "-m", "ypso_keys.worker"],
-                    input=request,
-                    capture_output=True,
-                    timeout=45,
-                )
-            except subprocess.TimeoutExpired:
-                raise ToolError(
-                    "capture_timeout", "Extraction timed out; source cleanup was attempted."
-                ) from None
+            report("reading_key")
+            result = run_worker(request, reporter)
             response = worker_response(result.stdout)
             if bool(result.returncode) == response["ok"]:
                 raise ToolError(
@@ -314,6 +350,7 @@ def capture(adb: Adb, config: dict[str, Any], server: str) -> dict[str, Any]:
                 )
             return dict(response["data"])
         finally:
+            reporter.note("cleaning_up")
             # Attempt every cleanup even if one fails. Never restore BT unless app stop succeeds.
             stopped = False
             try:

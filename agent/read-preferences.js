@@ -5,8 +5,13 @@ import Java from 'frida-java-bridge';
 // cannot run. The host kills this process after reading; the latch is never released.
 let donorContext = null;
 Java.performNow(() => {
-  Java.use('android.app.ContextImpl').getApplicationContext.implementation = function () {
-    return this;
+  const ContextImpl = Java.use('android.app.ContextImpl');
+  const origGetAppCtx = ContextImpl.getApplicationContext.overload();
+  origGetAppCtx.implementation = function () {
+    if (donorContext !== null) {
+      return this;
+    }
+    return origGetAppCtx.call(this);
   };
   Java.use('android.app.Application').attach.overload('android.content.Context')
     .implementation = function (context) {

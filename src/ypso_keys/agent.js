@@ -6,7 +6,11 @@
   var __getProtoOf = Object.getPrototypeOf;
   var __hasOwnProp = Object.prototype.hasOwnProperty;
   var __commonJS = (cb, mod) => function __require() {
-    return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+    try {
+      return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+    } catch (e) {
+      throw mod = 0, e;
+    }
   };
   var __export = (target, all) => {
     for (var name in all)
@@ -11090,7 +11094,7 @@ std_string_c_str (StdString * self)
   var INSTANCE_FIELD = 2;
   var STRATEGY_VIRTUAL = 1;
   var STRATEGY_DIRECT = 2;
-  var PENDING_USE = Symbol("PENDING_USE");
+  var PENDING_USE = /* @__PURE__ */ Symbol("PENDING_USE");
   var DEFAULT_CACHE_DIR = "/data/local/tmp";
   var {
     getCurrentThreadId,
@@ -11214,93 +11218,93 @@ std_string_c_str (StdString * self)
     _make(name, getClassHandle, env) {
       const C = makeClassWrapperConstructor();
       const proto = Object.create(Wrapper.prototype, {
-        [Symbol.for("n")]: {
+        [/* @__PURE__ */ Symbol.for("n")]: {
           value: name
         },
         $n: {
           get() {
-            return this[Symbol.for("n")];
+            return this[/* @__PURE__ */ Symbol.for("n")];
           }
         },
-        [Symbol.for("C")]: {
+        [/* @__PURE__ */ Symbol.for("C")]: {
           value: C
         },
         $C: {
           get() {
-            return this[Symbol.for("C")];
+            return this[/* @__PURE__ */ Symbol.for("C")];
           }
         },
-        [Symbol.for("w")]: {
+        [/* @__PURE__ */ Symbol.for("w")]: {
           value: null,
           writable: true
         },
         $w: {
           get() {
-            return this[Symbol.for("w")];
+            return this[/* @__PURE__ */ Symbol.for("w")];
           },
           set(val) {
-            this[Symbol.for("w")] = val;
+            this[/* @__PURE__ */ Symbol.for("w")] = val;
           }
         },
-        [Symbol.for("_s")]: {
+        [/* @__PURE__ */ Symbol.for("_s")]: {
           writable: true
         },
         $_s: {
           get() {
-            return this[Symbol.for("_s")];
+            return this[/* @__PURE__ */ Symbol.for("_s")];
           },
           set(val) {
-            this[Symbol.for("_s")] = val;
+            this[/* @__PURE__ */ Symbol.for("_s")] = val;
           }
         },
-        [Symbol.for("c")]: {
+        [/* @__PURE__ */ Symbol.for("c")]: {
           value: [null]
         },
         $c: {
           get() {
-            return this[Symbol.for("c")];
+            return this[/* @__PURE__ */ Symbol.for("c")];
           }
         },
-        [Symbol.for("m")]: {
+        [/* @__PURE__ */ Symbol.for("m")]: {
           value: /* @__PURE__ */ new Map()
         },
         $m: {
           get() {
-            return this[Symbol.for("m")];
+            return this[/* @__PURE__ */ Symbol.for("m")];
           }
         },
-        [Symbol.for("l")]: {
+        [/* @__PURE__ */ Symbol.for("l")]: {
           value: null,
           writable: true
         },
         $l: {
           get() {
-            return this[Symbol.for("l")];
+            return this[/* @__PURE__ */ Symbol.for("l")];
           },
           set(val) {
-            this[Symbol.for("l")] = val;
+            this[/* @__PURE__ */ Symbol.for("l")] = val;
           }
         },
-        [Symbol.for("gch")]: {
+        [/* @__PURE__ */ Symbol.for("gch")]: {
           value: getClassHandle
         },
         $gch: {
           get() {
-            return this[Symbol.for("gch")];
+            return this[/* @__PURE__ */ Symbol.for("gch")];
           }
         },
-        [Symbol.for("f")]: {
+        [/* @__PURE__ */ Symbol.for("f")]: {
           value: this
         },
         $f: {
           get() {
-            return this[Symbol.for("f")];
+            return this[/* @__PURE__ */ Symbol.for("f")];
           }
         }
       });
       C.prototype = proto;
       const classWrapper = new C(null);
-      proto[Symbol.for("w")] = classWrapper;
+      proto[/* @__PURE__ */ Symbol.for("w")] = classWrapper;
       proto.$w = classWrapper;
       const h = classWrapper.$borrowClassHandle(env);
       try {
@@ -11799,7 +11803,7 @@ std_string_c_str (StdString * self)
     }
   };
   Object.defineProperties(Wrapper.prototype, {
-    [Symbol.for("new")]: {
+    [/* @__PURE__ */ Symbol.for("new")]: {
       enumerable: false,
       get() {
         return this.$getCtor("allocAndInit");
@@ -11808,10 +11812,10 @@ std_string_c_str (StdString * self)
     $new: {
       enumerable: true,
       get() {
-        return this[Symbol.for("new")];
+        return this[/* @__PURE__ */ Symbol.for("new")];
       }
     },
-    [Symbol.for("alloc")]: {
+    [/* @__PURE__ */ Symbol.for("alloc")]: {
       enumerable: false,
       value() {
         const env = vm2.getEnv();
@@ -11828,10 +11832,10 @@ std_string_c_str (StdString * self)
     $alloc: {
       enumerable: true,
       get() {
-        return this[Symbol.for("alloc")];
+        return this[/* @__PURE__ */ Symbol.for("alloc")];
       }
     },
-    [Symbol.for("init")]: {
+    [/* @__PURE__ */ Symbol.for("init")]: {
       enumerable: false,
       get() {
         return this.$getCtor("initOnly");
@@ -11840,10 +11844,10 @@ std_string_c_str (StdString * self)
     $init: {
       enumerable: true,
       get() {
-        return this[Symbol.for("init")];
+        return this[/* @__PURE__ */ Symbol.for("init")];
       }
     },
-    [Symbol.for("dispose")]: {
+    [/* @__PURE__ */ Symbol.for("dispose")]: {
       enumerable: false,
       value() {
         const ref = this.$r;
@@ -11859,10 +11863,10 @@ std_string_c_str (StdString * self)
     $dispose: {
       enumerable: true,
       get() {
-        return this[Symbol.for("dispose")];
+        return this[/* @__PURE__ */ Symbol.for("dispose")];
       }
     },
-    [Symbol.for("clone")]: {
+    [/* @__PURE__ */ Symbol.for("clone")]: {
       enumerable: false,
       value(env) {
         const C = this.$C;
@@ -11871,10 +11875,10 @@ std_string_c_str (StdString * self)
     },
     $clone: {
       value(env) {
-        return this[Symbol.for("clone")](env);
+        return this[/* @__PURE__ */ Symbol.for("clone")](env);
       }
     },
-    [Symbol.for("class")]: {
+    [/* @__PURE__ */ Symbol.for("class")]: {
       enumerable: false,
       get() {
         const env = vm2.getEnv();
@@ -11890,10 +11894,10 @@ std_string_c_str (StdString * self)
     class: {
       enumerable: true,
       get() {
-        return this[Symbol.for("class")];
+        return this[/* @__PURE__ */ Symbol.for("class")];
       }
     },
-    [Symbol.for("className")]: {
+    [/* @__PURE__ */ Symbol.for("className")]: {
       enumerable: false,
       get() {
         const handle = this.$h;
@@ -11906,10 +11910,10 @@ std_string_c_str (StdString * self)
     $className: {
       enumerable: true,
       get() {
-        return this[Symbol.for("className")];
+        return this[/* @__PURE__ */ Symbol.for("className")];
       }
     },
-    [Symbol.for("ownMembers")]: {
+    [/* @__PURE__ */ Symbol.for("ownMembers")]: {
       enumerable: false,
       get() {
         const model = this.$l;
@@ -11919,10 +11923,10 @@ std_string_c_str (StdString * self)
     $ownMembers: {
       enumerable: true,
       get() {
-        return this[Symbol.for("ownMembers")];
+        return this[/* @__PURE__ */ Symbol.for("ownMembers")];
       }
     },
-    [Symbol.for("super")]: {
+    [/* @__PURE__ */ Symbol.for("super")]: {
       enumerable: false,
       get() {
         const env = vm2.getEnv();
@@ -11933,10 +11937,10 @@ std_string_c_str (StdString * self)
     $super: {
       enumerable: true,
       get() {
-        return this[Symbol.for("super")];
+        return this[/* @__PURE__ */ Symbol.for("super")];
       }
     },
-    [Symbol.for("s")]: {
+    [/* @__PURE__ */ Symbol.for("s")]: {
       enumerable: false,
       get() {
         const proto = Object.getPrototypeOf(this);
@@ -11975,10 +11979,10 @@ std_string_c_str (StdString * self)
     },
     $s: {
       get() {
-        return this[Symbol.for("s")];
+        return this[/* @__PURE__ */ Symbol.for("s")];
       }
     },
-    [Symbol.for("isSameObject")]: {
+    [/* @__PURE__ */ Symbol.for("isSameObject")]: {
       enumerable: false,
       value(obj) {
         const env = vm2.getEnv();
@@ -11987,10 +11991,10 @@ std_string_c_str (StdString * self)
     },
     $isSameObject: {
       value(obj) {
-        return this[Symbol.for("isSameObject")](obj);
+        return this[/* @__PURE__ */ Symbol.for("isSameObject")](obj);
       }
     },
-    [Symbol.for("getCtor")]: {
+    [/* @__PURE__ */ Symbol.for("getCtor")]: {
       enumerable: false,
       value(type) {
         const slot = this.$c;
@@ -12010,10 +12014,10 @@ std_string_c_str (StdString * self)
     },
     $getCtor: {
       value(type) {
-        return this[Symbol.for("getCtor")](type);
+        return this[/* @__PURE__ */ Symbol.for("getCtor")](type);
       }
     },
-    [Symbol.for("borrowClassHandle")]: {
+    [/* @__PURE__ */ Symbol.for("borrowClassHandle")]: {
       enumerable: false,
       value(env) {
         const className = this.$n;
@@ -12028,10 +12032,10 @@ std_string_c_str (StdString * self)
     },
     $borrowClassHandle: {
       value(env) {
-        return this[Symbol.for("borrowClassHandle")](env);
+        return this[/* @__PURE__ */ Symbol.for("borrowClassHandle")](env);
       }
     },
-    [Symbol.for("copyClassHandle")]: {
+    [/* @__PURE__ */ Symbol.for("copyClassHandle")]: {
       enumerable: false,
       value(env) {
         const h = this.$borrowClassHandle(env);
@@ -12044,10 +12048,10 @@ std_string_c_str (StdString * self)
     },
     $copyClassHandle: {
       value(env) {
-        return this[Symbol.for("copyClassHandle")](env);
+        return this[/* @__PURE__ */ Symbol.for("copyClassHandle")](env);
       }
     },
-    [Symbol.for("getHandle")]: {
+    [/* @__PURE__ */ Symbol.for("getHandle")]: {
       enumerable: false,
       value(env) {
         const handle = this.$h;
@@ -12060,10 +12064,10 @@ std_string_c_str (StdString * self)
     },
     $getHandle: {
       value(env) {
-        return this[Symbol.for("getHandle")](env);
+        return this[/* @__PURE__ */ Symbol.for("getHandle")](env);
       }
     },
-    [Symbol.for("list")]: {
+    [/* @__PURE__ */ Symbol.for("list")]: {
       enumerable: false,
       value() {
         const superWrapper = this.$s;
@@ -12074,10 +12078,10 @@ std_string_c_str (StdString * self)
     },
     $list: {
       get() {
-        return this[Symbol.for("list")];
+        return this[/* @__PURE__ */ Symbol.for("list")];
       }
     },
-    [Symbol.for("has")]: {
+    [/* @__PURE__ */ Symbol.for("has")]: {
       enumerable: false,
       value(member) {
         const members = this.$m;
@@ -12097,10 +12101,10 @@ std_string_c_str (StdString * self)
     },
     $has: {
       value(member) {
-        return this[Symbol.for("has")](member);
+        return this[/* @__PURE__ */ Symbol.for("has")](member);
       }
     },
-    [Symbol.for("find")]: {
+    [/* @__PURE__ */ Symbol.for("find")]: {
       enumerable: false,
       value(member) {
         const members = this.$m;
@@ -12130,10 +12134,10 @@ std_string_c_str (StdString * self)
     },
     $find: {
       value(member) {
-        return this[Symbol.for("find")](member);
+        return this[/* @__PURE__ */ Symbol.for("find")](member);
       }
     },
-    [Symbol.for("toJSON")]: {
+    [/* @__PURE__ */ Symbol.for("toJSON")]: {
       enumerable: false,
       value() {
         const wrapperName = this.$n;
@@ -12150,7 +12154,7 @@ std_string_c_str (StdString * self)
     },
     toJSON: {
       get() {
-        return this[Symbol.for("toJSON")];
+        return this[/* @__PURE__ */ Symbol.for("toJSON")];
       }
     }
   });
@@ -13575,8 +13579,13 @@ std_string_c_str (StdString * self)
   // agent/read-preferences.js
   var donorContext = null;
   frida_java_bridge_default.performNow(() => {
-    frida_java_bridge_default.use("android.app.ContextImpl").getApplicationContext.implementation = function() {
-      return this;
+    const ContextImpl = frida_java_bridge_default.use("android.app.ContextImpl");
+    const origGetAppCtx = ContextImpl.getApplicationContext.overload();
+    origGetAppCtx.implementation = function() {
+      if (donorContext !== null) {
+        return this;
+      }
+      return origGetAppCtx.call(this);
     };
     frida_java_bridge_default.use("android.app.Application").attach.overload("android.content.Context").implementation = function(context) {
       donorContext = frida_java_bridge_default.retain(context);

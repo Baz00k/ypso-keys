@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 from importlib.resources import files
@@ -37,17 +38,53 @@ def extract(address: str, config: dict[str, Any]) -> dict[str, Any]:
         # Kill while the main thread remains parked, before removing the hook.
         if pid is not None:
             try:
-                device.kill(pid)
+                try:
+                    device.kill(pid)
+                except Exception:
+                    pass
             finally:
                 if session is not None:
-                    session.detach()
+                    try:
+                        session.detach()
+                    except Exception:
+                        pass
+
+
+WORKER_FLAG = "--ypso-keys-worker"
+
+
+def run_if_requested() -> None:
+    """For packaged apps: become the worker if started with WORKER_FLAG, then exit."""
+    if len(sys.argv) > 1 and sys.argv[1] == WORKER_FLAG:
+        main()
+        sys.exit(0)
+
+
+def _read_request() -> Any:
+    # Windowed Windows executables can have sys.stdio set to None even when the parent
+    # passed pipes; the inherited CRT file descriptors 0 and 1 are still connected.
+    if sys.stdin is not None:
+        return json.load(sys.stdin)
+    with os.fdopen(0, "rb", closefd=False) as stream:
+        return json.loads(stream.read().decode("utf-8"))
+
+
+def _write_response(response: dict[str, Any]) -> None:
+    line = json.dumps(response)
+    if sys.stdout is not None:
+        print(line)
+        sys.stdout.flush()
+        return
+    with os.fdopen(1, "wb", closefd=False) as stream:
+        stream.write((line + "\n").encode("utf-8"))
+        stream.flush()
 
 
 def main() -> None:
     try:
-        request = json.load(sys.stdin)
+        request = _read_request()
         response = extract(request["address"], request["config"])
-        print(json.dumps({"ok": True, "data": response}))
+        _write_response({"ok": True, "data": response})
     except Exception as error:
         code = type(error).__name__
         if isinstance(error, frida.core.RPCException):
@@ -74,7 +111,7 @@ def main() -> None:
             ):
                 if known in str(error):
                     code = known
-        print(json.dumps({"ok": False, "code": code}))
+        _write_response({"ok": False, "code": code})
         sys.exit(1)
 
 

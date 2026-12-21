@@ -81,9 +81,34 @@ def test_round_trip_and_redaction(session):
         "pump",
         "key_fingerprint",
         "created_at",
+        "expires_at",
         "captured_at",
         "source",
+        "aaps_identity_ok",
     }
+    assert session.summary()["expires_at"] == "2026-01-29T00:00:00Z"
+    assert session.aaps_identity_ok
+
+
+@pytest.mark.parametrize(
+    "serial, mac, expected",
+    [
+        # These vectors come from AndroidAPS-plus YpsoKeyImportTest/YpsoIdentity and must
+        # stay in lockstep with the driver, or push-aaps would accept files it rejects.
+        ("10123456", "EC:2A:F0:01:E2:40", True),
+        ("10123456", "ec:2a:f0:01:e2:40", True),
+        ("10000001", "EC:2A:F0:00:00:01", True),
+        ("10000000", "EC:2A:F0:00:00:00", True),
+        ("10123456", "EC:2A:F0:01:E2:41", False),
+        ("20123456", "EC:2A:F0:01:E2:40", False),
+        ("12345678", "AA:BB:CC:DD:EE:FF", False),
+        ("1017598", "EC:2A:F0:02:AF:6F", False),
+    ],
+)
+def test_aaps_identity_rule_matches_driver(serial, mac, expected):
+    from ypso_keys.model import aaps_identity_ok
+
+    assert aaps_identity_ok(serial, mac) is expected
 
 
 @pytest.mark.parametrize(

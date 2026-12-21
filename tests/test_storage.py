@@ -1,4 +1,5 @@
 import os
+import sys
 
 import pytest
 
@@ -9,7 +10,8 @@ from ypso_keys.storage import read_private, write_private
 def test_private_atomic_roundtrip(tmp_path):
     path = tmp_path / "secret"
     write_private(path, b"sensitive")
-    assert path.stat().st_mode & 0o777 == 0o600
+    if sys.platform != "win32":  # Windows has no POSIX permission bits.
+        assert path.stat().st_mode & 0o777 == 0o600
     assert read_private(path) == b"sensitive"
     assert list(tmp_path.iterdir()) == [path]
 
@@ -35,6 +37,10 @@ def test_no_symlink_following_on_read_or_write(tmp_path):
     assert target.read_bytes() == b"original"
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="POSIX file modes and FIFOs; storage skips mode checks on Windows",
+)
 def test_public_permissions_and_fifo_rejected(tmp_path):
     path = tmp_path / "secret"
     write_private(path, b"secret")

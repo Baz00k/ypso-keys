@@ -9,8 +9,8 @@ from ypso_keys.model import Session
 def session():
     return Session(
         bytes(range(32)),
-        "AA:BB:CC:DD:EE:FF",
-        "12345678",
+        "EC:2A:F0:02:AF:6F",
+        "10175983",
         datetime(2026, 1, 1, tzinfo=timezone.utc),
         datetime(2026, 1, 2, tzinfo=timezone.utc),
         16,

@@ -21,6 +21,24 @@ def mac_address(value: Any) -> str:
     return value.upper()
 
 
+KEY_LIFETIME = timedelta(days=28)
+AAPS_SERIAL = re.compile(r"10\d{6}")
+SERIAL_BASE = 10_000_000
+
+
+def aaps_identity_ok(serial: str, mac: str) -> bool:
+    """Whether the AAPS YpsoPump driver accepts this serial/MAC pair.
+
+    The driver (AndroidAPS-plus ``YpsoIdentity``) only accepts serials ``10xxxxxx`` whose
+    Bluetooth address is ``EC:2A:F0`` followed by the serial minus 10,000,000 in hex.
+    """
+    if not AAPS_SERIAL.fullmatch(serial):
+        return False
+    offset = int(serial) - SERIAL_BASE
+    expected = "EC:2A:F0:%02X:%02X:%02X" % (offset >> 16, (offset >> 8) & 0xFF, offset & 0xFF)
+    return mac.upper() == expected
+
+
 def key_bytes(value: Any, encoding: str = "hex") -> bytes:
     try:
         if not isinstance(value, str):
@@ -83,9 +101,20 @@ class Session:
             "pump": {"mac": self.pump_mac, "serial": self.pump_serial},
             "key_fingerprint": self.fingerprint,
             "created_at": iso(self.created_at),
+            "expires_at": iso(self.expires_at),
             "captured_at": iso(self.captured_at),
             "source": self.source,
+            "aaps_identity_ok": self.aaps_identity_ok,
         }
+
+    @property
+    def expires_at(self) -> datetime:
+        """Latest time the pump may still accept the key (created_at + 28 days)."""
+        return self.created_at + KEY_LIFETIME
+
+    @property
+    def aaps_identity_ok(self) -> bool:
+        return aaps_identity_ok(self.pump_serial, self.pump_mac)
 
     def document(self) -> bytes:
         value = {

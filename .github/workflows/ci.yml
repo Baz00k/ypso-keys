@@ -4,23 +4,44 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        python: ['3.11', '3.13']
+        os: [ubuntu-latest]
+        python: ['3.11', '3.15']
+        include:
+          - os: windows-latest
+            python: '3.15'
+          - os: macos-latest
+            python: '3.15'
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: '${{ matrix.python }}'
-      - run: uv sync --locked
-      - run: uv run pytest -q
-      - run: uv run mypy src
-      - run: uv run ruff check src tests
-      - run: uv run ruff format --check src tests
-      - uses: actions/setup-node@v4
+      - name: Install Linux Qt runtime libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libxkbcommon0 libgl1
+      # The GUI ships on every platform; install it everywhere so tests and mypy see the
+      # real PySide6 types (offscreen needs no display). Qt's offscreen plugin is bundled.
+      - run: uv sync --locked --extra gui --group gui-dev
+      - run: uv run --no-sync pytest -q
+        env:
+          QT_QPA_PLATFORM: offscreen
+      - run: uv run --no-sync mypy src
+      - run: uv run --no-sync ruff check src tests scripts packaging
+      - run: uv run --no-sync ruff format --check src tests scripts packaging
+  agent:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '26'
           cache: npm
       - run: npm ci
       - run: npm run build:agent
