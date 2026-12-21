@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import hashlib
 import re
+import secrets
 import shlex
+import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -13,10 +16,92 @@ from .storage import write_private
 
 DEFAULT_PACKAGE = "info.nightscout.androidaps"
 DEFAULT_PREFERENCES = "ypso_ble_state"
+DOWNLOADS = "/sdcard/Download"
 KEY = "ypso_shared_key"
 MAC = "ypso_pump_mac"
 REBOOT = "ypso_reboot_counter"
 COUNTERS = {"writeCounter", "ypso_write_counter", "readCounter", "ypso_read_counter"}
+REMOTE_DIR = re.compile(r"/[A-Za-z0-9_./-]+")
+REMOTE_NAME = re.compile(r"[A-Za-z0-9_.-]{1,120}")
+
+
+def push_session(adb: Adb, data: bytes, name: str, remote_dir: str = DOWNLOADS) -> str:
+    """Copy a validated session file to shared storage for the AAPS driver's picker.
+
+    The YpsoPump driver reads canonical schema-v1 session files through Android's
+    document picker (YpsoPump Preferences -> Pump connection setup -> Import file
+    from ypso-keys). This route needs neither root nor a debuggable AAPS build.
+    """
+    if (
+        not REMOTE_DIR.fullmatch(remote_dir)
+        or ".." in remote_dir.split("/")
+        or not remote_dir.strip("/")
+    ):
+        raise ToolError(
+            "invalid_remote_dir", "Downloads folder must be an absolute path without '..'."
+        )
+    if not REMOTE_NAME.fullmatch(name) or name in (".", ".."):
+        raise ToolError(
+            "invalid_remote_name",
+            "Session filename may contain only letters, digits, dot, dash and underscore.",
+        )
+    base = remote_dir.rstrip("/")
+    remote = f"{base}/{name}"
+    temporary = f"{base}/.{name}.part-{secrets.token_hex(4)}"
+    quoted_dir, quoted_remote, quoted_temporary = (
+        shlex.quote(value) for value in (remote_dir, remote, temporary)
+    )
+    with device_lock(adb.serial):
+        adb.ready()
+        if adb.shell(f"if test -d {quoted_dir}; then echo yes; fi").strip() != b"yes":
+            raise ToolError(
+                "aaps_downloads_missing", f"{remote_dir} does not exist on the AAPS phone."
+            )
+        if adb.shell(f"if test -e {quoted_remote}; then echo yes; fi").strip() == b"yes":
+            raise ToolError(
+                "output_exists", "Target file already exists; remove it or choose another name."
+            )
+        with tempfile.TemporaryDirectory(prefix="ypso-keys-") as directory:
+            local = Path(directory) / name
+            write_private(local, data)
+            try:
+                adb.call("push", str(local), temporary)
+                adb.shell(f"mv -f {quoted_temporary} {quoted_remote}")
+            except ToolError:
+                try:
+                    adb.shell(f"rm -f {quoted_temporary}")
+                except ToolError:
+                    pass
+                raise
+        expected = hashlib.sha256(data).hexdigest()
+        try:
+            actual = adb.shell(f"sha256sum {quoted_remote}").split(b" ", 1)[0].decode()
+        except ToolError:
+            actual = None
+        if actual is not None:
+            verified = actual == expected
+        else:
+            try:
+                size = adb.shell(f"wc -c < {quoted_remote}").strip()
+            except ToolError:
+                size = b""
+            verified = size == str(len(data)).encode()
+        if not verified:
+            raise ToolError(
+                "transfer_verification", "The copied file differs; delete it and try again."
+            )
+    return remote
+
+
+def import_ready(adb: Adb, package: str = DEFAULT_PACKAGE, remote_dir: str = DOWNLOADS) -> bool:
+    try:
+        installed = adb.shell(f"pm path --user 0 {shlex.quote(package)}").startswith(b"package:")
+        writable = (
+            adb.shell(f"if test -w {shlex.quote(remote_dir)}; then echo yes; fi").strip() == b"yes"
+        )
+        return installed and writable
+    except ToolError:
+        return False
 
 
 def merge_preferences(existing: bytes, session: Session) -> bytes:
@@ -67,7 +152,9 @@ def import_session(
         if not debug_access(adb, package):
             raise ToolError(
                 "aaps_not_debuggable",
-                "Installed AAPS does not permit run-as. Use a same-signature debuggable build or add an in-app importer; no preferences were changed.",
+                "Installed AAPS does not permit run-as. This legacy preferences import needs a "
+                "debuggable build; use push-aaps and the driver's Import file from ypso-keys "
+                "instead. No preferences were changed.",
             )
         # Import is an explicit status-only operation; leave AAPS force-stopped.
         adb.stop(package)

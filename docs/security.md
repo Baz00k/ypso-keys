@@ -4,12 +4,13 @@ The tool assumes you own and trust both the computer and the rooted phone. Root 
 
 ## What the tool protects
 
-- Keys are never printed, passed on the command line, or copied to shared Android storage. The default `.gitignore` patterns keep session files out of Git.
+- Keys are never printed or passed on the command line. The default `.gitignore` patterns keep session files out of Git.
+- `push-aaps` is the deliberate exception to keeping keys off shared storage: the AAPS driver's file picker reads the session file from the phone's `Download` folder. Any app with shared-storage access can read that copy, and AAPS does not delete it. Remove it after the import.
 - Session and backup files must be regular files readable only by you.
 - During extraction, Bluetooth on the source phone is off and the app is held paused.
 - The app's encrypted preferences must stay unchanged.
 - Unclear or malformed state stops the run.
-- AAPS import leaves the app stopped and excludes read and write counters.
+- The legacy preferences import leaves AAPS stopped and excludes read and write counters.
 
 ## Remaining risks
 

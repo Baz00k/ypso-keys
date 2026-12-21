@@ -12,7 +12,8 @@
 - Never print or commit keys. Store them in restrictive local files.
 - Keep the key's age. Never suggest that extraction renews or authenticates a session.
 - Send no pump commands. Leave the source app's storage unchanged and restore the phone's original state.
-- Support status-only AAPS export, and import into builds that allow `run-as`.
+- Hand the canonical schema-v1 session file to the AAPS YpsoPump driver through shared storage and its file picker, without root or a debuggable target build.
+- Keep the legacy status-only preferences export and `run-as` import for builds that still read those preferences, clearly marked as legacy.
 - Label unsupported sources, including CamAPS, as unsupported instead of guessing.
 
 ## Rules for contributors

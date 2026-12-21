@@ -1,8 +1,10 @@
+import hashlib
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 import pytest
 
-from ypso_keys.aaps import import_session, merge_preferences
+from ypso_keys.aaps import import_session, merge_preferences, push_session
 from ypso_keys.errors import ToolError
 
 
@@ -99,3 +101,87 @@ def test_readback_mismatch_is_failure_with_backup(session, tmp_path, monkeypatch
     with pytest.raises(ToolError, match="read-back"):
         import_session(target, session, backup)
     assert backup.exists()
+
+
+class FakePushTarget:
+    serial = "target456"
+
+    def __init__(self, exists=False, directory=True, corrupt=False, hash_available=True):
+        self.exists = exists
+        self.directory = directory
+        self.corrupt = corrupt
+        self.hash_available = hash_available
+        self.calls = []
+        self.pushed = None
+
+    def ready(self):
+        pass
+
+    def shell(self, command, *, data=None):
+        self.calls.append(command)
+        if "if test -d" in command:
+            return b"yes" if self.directory else b""
+        if "if test -e" in command:
+            return b"yes" if self.exists else b""
+        if "sha256sum" in command:
+            if not self.hash_available:
+                raise ToolError("command_failed", "sha256sum missing")
+            digest = b"0" * 64 if self.corrupt else hashlib.sha256(self.pushed).hexdigest().encode()
+            return digest + b"  /sdcard/Download/session.json"
+        if "wc -c <" in command:
+            return str(len(self.pushed)).encode()
+        if command.startswith(("mv ", "rm ")):
+            return b""
+        raise AssertionError(command)
+
+    def call(self, *args, data=None, timeout=15):
+        self.calls.append(args)
+        assert args[0] == "push"
+        self.pushed = Path(args[1]).read_bytes()
+        return b""
+
+
+def test_push_copies_canonical_session_to_downloads(session, tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    target = FakePushTarget()
+    remote = push_session(target, session.document(), "session.json")
+    assert remote == "/sdcard/Download/session.json"
+    assert target.pushed == session.document()
+    assert all(session.shared_key.hex() not in str(call) for call in target.calls)
+
+
+def test_push_refuses_existing_download(session, tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    target = FakePushTarget(exists=True)
+    with pytest.raises(ToolError) as error:
+        push_session(target, session.document(), "session.json")
+    assert error.value.code == "output_exists"
+    assert target.pushed is None
+
+
+def test_push_checks_the_copy(session, tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    target = FakePushTarget(corrupt=True)
+    with pytest.raises(ToolError) as error:
+        push_session(target, session.document(), "session.json")
+    assert error.value.code == "transfer_verification"
+
+
+def test_push_falls_back_to_size_check_without_sha256sum(session, tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    target = FakePushTarget(hash_available=False)
+    remote = push_session(target, session.document(), "session.json")
+    assert remote == "/sdcard/Download/session.json"
+    assert any("wc -c <" in call for call in target.calls)
+
+
+def test_push_rejects_unsafe_remote_paths(session, tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    target = FakePushTarget()
+    with pytest.raises(ToolError):
+        push_session(target, session.document(), "../session.json")
+    with pytest.raises(ToolError):
+        push_session(target, session.document(), "..")
+    with pytest.raises(ToolError):
+        push_session(target, session.document(), "session.json", "/sdcard/../Download")
+    assert not target.calls

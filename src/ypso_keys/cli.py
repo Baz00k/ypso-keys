@@ -15,9 +15,11 @@ import frida
 from .aaps import (
     DEFAULT_PACKAGE,
     DEFAULT_PREFERENCES,
-    debug_access,
+    DOWNLOADS,
+    import_ready,
     import_session,
     merge_preferences,
+    push_session,
 )
 from .adb import Adb, devices
 from .capture import capture, recover, state_dir
@@ -47,8 +49,9 @@ def parser() -> argparse.ArgumentParser:
         ("doctor", "Read-only source and optional target checks"),
         ("extract", "Recover the existing session; source Bluetooth is temporarily disabled"),
         ("inspect", "Validate a session and show metadata, never its key"),
-        ("export-aaps", "Write status-only AAPS preferences to a private local file"),
-        ("import-aaps", "Import into a debuggable AAPS build; leave AAPS stopped"),
+        ("push-aaps", "Copy a session file to the AAPS phone's Downloads folder"),
+        ("export-aaps", "Legacy: write AAPS preferences for old drivers"),
+        ("import-aaps", "Legacy: write AAPS preferences via run-as on a debuggable build"),
         ("recover", "Finish cleanup after an interrupted source extraction"),
     ):
         sub = commands.add_parser(name, help=help_text)
@@ -66,7 +69,9 @@ def parser() -> argparse.ArgumentParser:
                 help="Absolute frida-server path on source; or set YPSO_KEYS_FRIDA_SERVER",
             )
         if name == "doctor":
-            sub.add_argument("--target", help="Optional AAPS phone to check for run-as access")
+            sub.add_argument(
+                "--target", help="Optional AAPS phone to check for the file-import route"
+            )
             sub.add_argument("--aaps-package", default=DEFAULT_PACKAGE)
         if name == "extract":
             sub.add_argument(
@@ -78,8 +83,15 @@ def parser() -> argparse.ArgumentParser:
             sub.add_argument(
                 "--pump-serial", help="Required only for profiles using explicit identity"
             )
-        if name in ("inspect", "export-aaps", "import-aaps"):
+        if name in ("inspect", "push-aaps", "export-aaps", "import-aaps"):
             sub.add_argument("session", type=Path)
+        if name == "push-aaps":
+            sub.add_argument("--target", required=True, help="Exact ADB serial of the AAPS phone")
+            sub.add_argument(
+                "--remote-dir",
+                default=DOWNLOADS,
+                help="Shared folder on the AAPS phone; defaults to /sdcard/Download",
+            )
         if name in ("export-aaps", "import-aaps"):
             sub.add_argument(
                 "--status-only",
@@ -137,7 +149,7 @@ def doctor(args: argparse.Namespace) -> dict[str, Any]:
         target = Adb(args.target)
         target.ready()
         checks["target"] = args.target
-        checks["aaps_direct_import_available"] = debug_access(target, args.aaps_package)
+        checks["aaps_import_available"] = import_ready(target, args.aaps_package)
     return checks
 
 
@@ -172,6 +184,18 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
     session = Session.load(read_private(args.session))
     if args.command == "inspect":
         return session.summary()
+    if args.command == "push-aaps":
+        remote = push_session(
+            Adb(args.target), session.document(), args.session.name, args.remote_dir
+        )
+        return {
+            **session.summary(),
+            "target": args.target,
+            "remote_path": remote,
+            "aaps_import": (
+                "YpsoPump Preferences > Pump connection setup > Import file from ypso-keys"
+            ),
+        }
     if args.command == "export-aaps":
         write_private(args.output, merge_preferences(b"", session))
         return {
@@ -179,6 +203,7 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
             "key_fingerprint": session.fingerprint,
             "write_counter_included": False,
             "mode": "status-only",
+            "legacy": True,
         }
     if args.command == "import-aaps":
         import_session(
@@ -190,6 +215,7 @@ def dispatch(args: argparse.Namespace) -> dict[str, Any]:
             "aaps_launched": False,
             "read_back_verified": True,
             "write_counter_included": False,
+            "legacy": True,
         }
     raise ToolError("usage", "Unknown command.")
 

@@ -35,6 +35,14 @@ def test_external_frida_server_path_is_required():
     assert json.loads(result.stdout)["error"]["code"] == "frida_server_required"
 
 
+def test_push_requires_explicit_target(session, tmp_path):
+    path = tmp_path / "session"
+    write_private(path, session.document())
+    result = cli("push-aaps", str(path), "--json")
+    assert result.returncode == 2
+    assert json.loads(result.stdout)["error"]["code"] == "usage"
+
+
 def test_export_is_explicit_private_and_counter_free(session, tmp_path):
     path, output = tmp_path / "session", tmp_path / "output"
     write_private(path, session.document())

@@ -35,6 +35,6 @@ Profiles hold only paths inside the app. They contain no executable paths and no
 
 ## Adding a new source
 
-Write a separate, bounded worker behind `capture()` that returns the raw fields `normalize()` expects. Keep Android-specific code out of `model.py`, secret storage in `storage.py`, and AAPS preferences in `aaps.py`.
+Write a separate, bounded worker behind `capture()` that returns the raw fields `normalize()` expects. Keep Android-specific code out of `model.py`, secret storage in `storage.py`, and the AAPS handoff in `aaps.py`.
 
 Add tests that inject failures, and test on real hardware, before calling an adapter supported. When you upgrade the host, server, or bridge versions, pin them and rerun the unchanged-storage check.
