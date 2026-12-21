@@ -263,11 +263,13 @@ def test_load_local_xz_mismatch_is_rejected(tmp_path: Path, monkeypatch):
     assert error.value.code == "frida_download_corrupt"
 
 
-def test_load_local_plain_binary_is_accepted(tmp_path: Path, monkeypatch):
+def test_load_local_refuses_unverifiable_plain_binary(tmp_path: Path, monkeypatch):
     fake_release(monkeypatch)
     path = tmp_path / "frida-server"
     path.write_bytes(b"\x7fELF fake server")
-    assert frida_server.load_local(path, "arm64", VERSION) == b"\x7fELF fake server"
+    with pytest.raises(ToolError) as error:
+        frida_server.load_local(path, "arm64", VERSION)
+    assert error.value.code == "frida_file_unverifiable"
 
 
 def test_status_reports_presence_version_and_match():

@@ -166,26 +166,33 @@ def fetch(
 
 
 def load_local(path: Path, arch: str, version: str = frida.__version__) -> bytes:
+    """Offline install: the official ``.xz`` release asset, checked against the pin.
+
+    Only the archive has a published checksum, so an unpacked binary is refused rather
+    than installed unverified. Users with their own server pass ``--frida-server``.
+    """
     pin = _pin(arch, version)
+    if not path.name.endswith(".xz"):
+        raise ToolError(
+            "frida_file_unverifiable",
+            "Pass the official frida-server .xz release file; an unpacked file cannot be "
+            "checked against the pinned checksum.",
+        )
     if path.is_symlink():
         raise ToolError("file_permissions", "Frida server file must be a regular file.")
-    compressed = str(path).endswith(".xz")
-    limit = MAX_ARCHIVE if compressed else MAX_BINARY
     try:
         with path.open("rb") as stream:
-            data = stream.read(limit + 1)
+            data = stream.read(MAX_ARCHIVE + 1)
     except OSError:
         raise ToolError("file_read", "Cannot read Frida server file.") from None
-    if len(data) > limit:
+    if len(data) > MAX_ARCHIVE:
         raise ToolError("file_too_large", "Frida server file exceeds the size limit.")
-    if compressed:
-        if hashlib.sha256(data).hexdigest() != pin:
-            raise ToolError(
-                "frida_download_corrupt",
-                "Local Frida server archive failed checksum verification.",
-            )
-        return _decompress(data)
-    return data
+    if hashlib.sha256(data).hexdigest() != pin:
+        raise ToolError(
+            "frida_download_corrupt",
+            "Local Frida server archive failed checksum verification.",
+        )
+    return _decompress(data)
 
 
 def status(adb: Adb, path: str) -> dict[str, Any]:

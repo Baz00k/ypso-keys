@@ -237,6 +237,8 @@ def test_remove_pushed_reports_failure(tmp_path, monkeypatch):
         "x.session.json",
         "/x.session.json",
         "/sdcard/Download/a b.session.json",
+        "/data/local/tmp/x.session.json",
+        "/data/data/info.nightscout.androidaps/x.session.json",
     ],
 )
 def test_remove_pushed_refuses_other_files(remote, tmp_path, monkeypatch):

@@ -22,6 +22,8 @@ MAC = "ypso_pump_mac"
 REBOOT = "ypso_reboot_counter"
 COUNTERS = {"writeCounter", "ypso_write_counter", "readCounter", "ypso_read_counter"}
 REMOTE_DIR = re.compile(r"/[A-Za-z0-9_./-]+")
+# Android shared storage roots; remove_pushed never deletes outside them.
+SHARED_STORAGE = ("/sdcard/", "/storage/emulated/0/", "/storage/self/primary/")
 REMOTE_NAME = re.compile(r"[A-Za-z0-9_.-]{1,120}")
 
 
@@ -112,12 +114,13 @@ def media_scan(adb: Adb, remote: str) -> None:
 def remove_pushed(adb: Adb, remote: str) -> bool:
     """Delete a session copy that push_session placed in shared storage.
 
-    Only ``*.session.json`` files directly inside an allowed folder are touched.
-    Returns False if the file was already gone.
+    Only ``*.session.json`` files in the phone's shared storage (where push_session
+    writes) are touched. Returns False if the file was already gone.
     """
     base, _, name = remote.rpartition("/")
     if (
-        not REMOTE_DIR.fullmatch(base or "/")
+        not remote.startswith(SHARED_STORAGE)
+        or not REMOTE_DIR.fullmatch(base or "/")
         or ".." in base.split("/")
         or not base.strip("/")
         or not REMOTE_NAME.fullmatch(name)

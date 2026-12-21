@@ -5,7 +5,7 @@ The tool assumes you own and trust both the computer and the rooted phone. Root 
 ## What the tool protects
 
 - Keys are never printed or passed on the command line. The default `.gitignore` patterns keep session files out of Git.
-- `push-aaps` is the deliberate exception to keeping keys off shared storage: the AAPS driver's file picker reads the session file from the phone's `Download` folder. Any app with shared-storage access can read that copy, and AAPS does not delete it. Remove it after the import with `remove-aaps-copy`, which only ever deletes a `*.session.json` file in that folder.
+- `push-aaps` is the deliberate exception to keeping keys off shared storage: the AAPS driver's file picker reads the session file from the phone's `Download` folder. Any app with shared-storage access can read that copy, and AAPS does not delete it. Remove it after the import with `remove-aaps-copy`, which only ever deletes a `*.session.json` file in the phone's shared storage.
 - `frida-server` is the only thing downloaded. It comes from Frida's GitHub releases over HTTPS and is checked against a SHA-256 pinned in the source for the Frida version this tool ships. A download that fails the checksum is discarded, not cached and not pushed. No key, pump identity, or device detail ever leaves your computer.
 - Session and backup files must be regular files readable only by you, kept in a per-user private folder (mode 0700 where the OS supports it).
 - During extraction, Bluetooth on the source phone is off and the app is held paused.
