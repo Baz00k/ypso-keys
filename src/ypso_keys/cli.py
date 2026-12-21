@@ -22,9 +22,10 @@ from .aaps import (
     push_session,
 )
 from .adb import Adb, devices
-from .capture import capture, recover, state_dir
+from .capture import capture, recover
 from .errors import ToolError
 from .model import Session, mac_address, normalize
+from .paths import state_dir
 from .profiles import profile
 from .storage import read_private, write_private
 

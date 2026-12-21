@@ -9,9 +9,9 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from .adb import Adb
-from .capture import device_lock
 from .errors import ToolError
 from .model import Session
+from .paths import device_lock
 from .storage import write_private
 
 DEFAULT_PACKAGE = "info.nightscout.androidaps"

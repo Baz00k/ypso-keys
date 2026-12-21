@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import json
 import os
@@ -9,14 +8,14 @@ import shlex
 import subprocess
 import sys
 import time
-from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 import frida
 
 from .adb import Adb
 from .errors import ToolError
+from .paths import device_lock, state_dir
 from .storage import read_private, write_private
 
 PORT = 27083
@@ -171,33 +170,6 @@ def recover(adb: Adb) -> dict[str, Any]:
             "source_app_stopped": True,
             "bluetooth_restored": value["bluetooth_was_on"],
         }
-
-
-def state_dir() -> Path:
-    configured = os.environ.get("YPSO_KEYS_STATE_DIR")
-    if configured:
-        path = Path(configured).expanduser()
-    else:
-        root = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state")))
-        path = root / "ypso-keys"
-    path.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if path.is_symlink() or path.stat().st_uid != os.getuid() or path.stat().st_mode & 0o077:
-        raise ToolError("state_permissions", "State directory must be owned by you with mode 0700.")
-    return path
-
-
-@contextmanager
-def device_lock(serial: str) -> Iterator[None]:
-    name = hashlib.sha256(serial.encode()).hexdigest()[:24]
-    fd = os.open(state_dir() / (name + ".lock"), os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-    try:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise ToolError("device_busy", "Another ypso-keys operation owns this phone.") from None
-        yield
-    finally:
-        os.close(fd)
 
 
 def capture(adb: Adb, config: dict[str, Any], server: str) -> dict[str, Any]:
