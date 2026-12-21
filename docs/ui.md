@@ -5,7 +5,11 @@ The goal is that an average user copies a key with a few clicks, never touching 
 ## What is already in place
 
 - All operations live in [`src/ypso_keys/api.py`](../src/ypso_keys/api.py), not in the CLI. A front end imports `ypso_keys.api` and calls plain functions that return JSON-ready dicts and raise `ToolError` with a stable `code`. Nothing in `api` prints, exits, reads `sys.argv`, or prompts.
-- Long operations take a `progress` callback that receives short stage names (`capture.STAGES`, `frida_server` stages, `api.STAGES`). A UI maps them to a progress bar or status line. A callback that raises cannot break a run or skip cleanup.
+- Long operations take a `progress` callback that receives short stage names (`capture.STAGES`, `frida_server` stages, `api.STAGES`) and, while downloading frida-server, `("downloading", done, total)` byte counts. A callback that raises cannot break a run or skip cleanup.
+- Long operations take `cancel`, a `progress.CancelToken`. Cancelling stops at the next safe point, never during cleanup, and kills a running Frida worker. The phone is put back the way it was, then `ToolError("cancelled")` is raised.
+- The `waiting_for_root` stage is reported just before the first root command on a phone, when Magisk/KernelSU may show a prompt that must be approved within seconds.
+- [`messages`](../src/ypso_keys/messages.py) has the user-facing text for every error code (`error_text`), stage (`stage_text`) and next step (`next_step_text`). A test fails if a new error code has no text. `check_source`/`check_target` return `next_steps` as codes.
+- [`results`](../src/ypso_keys/results.py) declares each return shape as a `TypedDict`.
 - `api.list_devices(details=True)` and `api.describe_device` give enough to show a device picker: serial, model, Android version, and whether mylife or AAPS is installed. The tool still never chooses a device for the user.
 - `frida-server` is installed and version-matched automatically (`api.install_frida`), with a pinned-checksum download, so the UI needs no "frida path" field for the common case. An advanced screen can still set one.
 - `api.resolve_frida_server` shows the default/override order, so an advanced settings screen can pre-fill the field.
@@ -27,4 +31,6 @@ The goal is that an average user copies a key with a few clicks, never touching 
 
 ## Toolkit
 
-Not decided. A desktop toolkit that ships Python (for example a small Qt or web-view app) fits, because `frida` is a Python dependency. Whatever is chosen, it depends only on `ypso_keys.api`; keep logic out of the UI layer. For a packaged (frozen) build, the app's entry point must call `ypso_keys.worker.run_if_requested()` before anything else, so the isolated Frida worker subprocess can start (see `capture.worker_command`).
+PySide6 (Qt Widgets), in-process, in `src/ypso_keys/gui/`. It is an optional extra (`pip install "ypso-keys[gui]"`, then `ypso-keys-gui`), so the CLI keeps its single dependency. Qt ships with Python and Frida in one packaged app, needs no browser runtime, and a wizard maps directly onto the screens above. It depends only on `api`, `messages`, `progress` and `results`; keep logic out of the UI layer.
+
+For a packaged (frozen) build, the app's entry point calls `ypso_keys.worker.run_if_requested()` before anything else, so the isolated Frida worker subprocess can start (see `capture.worker_command`). On Windows every adb and worker process is started without a console window.
