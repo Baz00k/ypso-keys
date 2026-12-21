@@ -83,7 +83,7 @@ def test_check_source_lists_next_steps(monkeypatch):
     assert checks["root"] and checks["root_method"] == "su-c"
     assert checks["app_installed"]
     assert not checks["ready"]
-    assert any("install-frida" in step for step in checks["next_steps"])
+    assert checks["next_steps"] == ["frida"]
 
 
 def test_check_source_without_root_does_not_probe_frida(monkeypatch):
@@ -95,7 +95,7 @@ def test_check_source_without_root_does_not_probe_frida(monkeypatch):
     monkeypatch.setattr(frida_install, "status", unexpected)
     checks = api.check_source("source123")
     assert checks["root"] is False and checks["ready"] is False
-    assert "root" in checks["next_steps"][0].lower()
+    assert checks["next_steps"] == ["root"]
 
 
 def test_transfer_installs_frida_then_extracts_then_pushes(session, tmp_path, monkeypatch):
@@ -106,7 +106,7 @@ def test_transfer_installs_frida_then_extracts_then_pushes(session, tmp_path, mo
     monkeypatch.setattr(
         frida_install,
         "install",
-        lambda adb, path, binary=None, progress=None: order.append("install"),
+        lambda adb, path, binary=None, progress=None, cancel=None: order.append("install"),
     )
     output = tmp_path / "x.session.json"
 
@@ -143,7 +143,59 @@ def test_transfer_explains_missing_root(monkeypatch):
 
 
 def test_progress_callback_errors_are_contained():
-    def broken(stage):
+    from ypso_keys.progress import Reporter
+
+    def broken(*event):
         raise RuntimeError("ui bug")
 
-    api._report(broken, "saving_session")
+    Reporter(broken).stage("saving_session")
+    Reporter(broken).transferred("downloading", 1, 2)
+
+
+def test_root_prompt_hint_only_before_first_root_use(monkeypatch):
+    phone = FakePhone("source123", root=None)
+
+    def detect():
+        phone.root_strategy = "su-c"
+        return "su-c"
+
+    phone.detect_root = detect
+    monkeypatch.setattr(api, "Adb", lambda serial: phone)
+    monkeypatch.setattr(
+        frida_install,
+        "status",
+        lambda adb, path: {"path": path, "present": True, "version": "x", "matches": True},
+    )
+    stages = []
+    api.check_source("source123", progress=stages.append)
+    assert stages == ["waiting_for_root"]
+
+
+def test_cancelled_transfer_stops_before_touching_the_source(monkeypatch):
+    from ypso_keys.progress import CancelToken
+
+    phone = FakePhone("source123")
+    monkeypatch.setattr(api, "Adb", lambda serial: phone)
+    monkeypatch.setattr(api, "check_target", lambda serial: {"ready": True})
+    monkeypatch.setattr(frida_install, "status", lambda adb, path: {"matches": False})
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("must not run after cancel")
+
+    monkeypatch.setattr(frida_install, "install", unexpected)
+    monkeypatch.setattr(api, "extract", unexpected)
+    token = CancelToken()
+    token.cancel()
+    with pytest.raises(ToolError) as error:
+        api.transfer("source123", "target456", cancel=token)
+    assert error.value.code == "cancelled"
+
+
+def test_every_next_step_and_stage_has_text():
+    from ypso_keys import capture, frida_server, messages
+
+    for step in ("root", "frida", "mylife", "aaps", "download_folder"):
+        assert step in messages.NEXT_STEPS
+    for stage in (*api.STAGES, *capture.STAGES, "checking", "downloading", "pushing", "verifying"):
+        assert stage in messages.STAGES
+    assert frida_server  # stage names above are the ones install() reports

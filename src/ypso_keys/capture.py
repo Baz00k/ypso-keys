@@ -9,13 +9,14 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 import frida
 
 from .adb import Adb
 from .errors import ToolError
 from .paths import device_lock, state_dir
+from .progress import CancelToken, Progress, Reporter
 from .storage import read_private, write_private
 from .worker import WORKER_FLAG
 
@@ -173,8 +174,6 @@ def recover(adb: Adb) -> dict[str, Any]:
         }
 
 
-Progress = Callable[[str], None]
-
 # Stages reported to an optional progress callback, in order. A UI can map them to text.
 STAGES = (
     "checking_source",
@@ -197,16 +196,49 @@ def worker_command() -> list[str]:
     return [sys.executable, "-m", "ypso_keys.worker"]
 
 
-def capture(
-    adb: Adb, config: dict[str, Any], server: str, progress: Progress | None = None
-) -> dict[str, Any]:
-    def report(stage: str) -> None:
-        # A UI callback must never be able to skip a cleanup step.
-        if progress is not None:
+WORKER_TIMEOUT = 45
+
+
+def run_worker(request: bytes, reporter: Reporter) -> subprocess.CompletedProcess[bytes]:
+    """Run the Frida worker; stop it early when the run is cancelled."""
+    process = subprocess.Popen(
+        worker_command(),
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    deadline = time.monotonic() + WORKER_TIMEOUT
+    data: bytes | None = request
+    try:
+        while True:
             try:
-                progress(stage)
-            except Exception:
-                pass
+                stdout, _ = process.communicate(data, timeout=0.2)
+                return subprocess.CompletedProcess(process.args, process.returncode, stdout, b"")
+            except subprocess.TimeoutExpired:
+                data = None
+            if reporter.cancelled:
+                reporter.check()
+            if time.monotonic() > deadline:
+                raise ToolError(
+                    "capture_timeout", "Extraction timed out; source cleanup was attempted."
+                )
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.communicate()
+
+
+def capture(
+    adb: Adb,
+    config: dict[str, Any],
+    server: str,
+    progress: Progress | None = None,
+    cancel: CancelToken | None = None,
+) -> dict[str, Any]:
+    """Read the source app's stored session. Cancellation is honoured between steps and
+    while the worker runs; cleanup always runs in full and is never cancelled."""
+    reporter = Reporter(progress, cancel)
+    report = reporter.stage
 
     if not re.fullmatch(r"/[A-Za-z0-9_./-]+", server):
         raise ToolError(
@@ -270,17 +302,7 @@ def capture(
                 time.sleep(0.2)
             request = json.dumps({"address": f"127.0.0.1:{port}", "config": config}).encode()
             report("reading_key")
-            try:
-                result = subprocess.run(
-                    worker_command(),
-                    input=request,
-                    capture_output=True,
-                    timeout=45,
-                )
-            except subprocess.TimeoutExpired:
-                raise ToolError(
-                    "capture_timeout", "Extraction timed out; source cleanup was attempted."
-                ) from None
+            result = run_worker(request, reporter)
             response = worker_response(result.stdout)
             if bool(result.returncode) == response["ok"]:
                 raise ToolError(
@@ -327,7 +349,7 @@ def capture(
                 )
             return dict(response["data"])
         finally:
-            report("cleaning_up")
+            reporter.note("cleaning_up")
             # Attempt every cleanup even if one fails. Never restore BT unless app stop succeeds.
             stopped = False
             try:

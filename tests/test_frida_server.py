@@ -416,3 +416,54 @@ def test_install_cleans_up_remote_temp_on_failure(failure: str):
     remote = push[2]
     assert f"rm -f {remote}" in adb.roots
     assert remote not in adb.pending
+
+
+def test_download_reports_bytes_and_can_be_cancelled(tmp_path: Path, monkeypatch):
+    from ypso_keys.progress import CancelToken, Reporter
+
+    monkeypatch.setenv("YPSO_KEYS_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setattr(frida_server, "CHUNK", 4)
+    archive, payload, _ = fake_release(monkeypatch)
+
+    class Sized(FakeResponse):
+        headers = {"Content-Length": str(len(archive))}
+
+    events: list[tuple] = []
+    reporter = Reporter(lambda *event: events.append(event))
+    result = frida_server.fetch(
+        "arm64", VERSION, urlopen=lambda url, timeout=None: Sized(archive), reporter=reporter
+    )
+    assert result == payload
+    assert events[0] == ("downloading", 0, len(archive))
+    assert events[-1] == ("downloading", len(archive), len(archive))
+
+    token = CancelToken()
+
+    def cancelling(*event):
+        if event[1] > 0:
+            token.cancel()
+
+    monkeypatch.setenv("YPSO_KEYS_CACHE_DIR", str(tmp_path / "other"))
+    with pytest.raises(ToolError) as error:
+        frida_server.fetch(
+            "arm64",
+            VERSION,
+            urlopen=lambda url, timeout=None: Sized(archive),
+            reporter=Reporter(cancelling, token),
+        )
+    assert error.value.code == "cancelled"
+    assert not list((tmp_path / "other").glob("*.xz"))
+
+
+def test_stage_only_callback_ignores_byte_counts(tmp_path: Path, monkeypatch):
+    from ypso_keys.progress import Reporter
+
+    monkeypatch.setenv("YPSO_KEYS_CACHE_DIR", str(tmp_path))
+    archive, payload, _ = fake_release(monkeypatch)
+    seen: list[str] = []
+    opener, _ = opener_for(archive)
+    assert (
+        frida_server.fetch("arm64", VERSION, urlopen=opener, reporter=Reporter(seen.append))
+        == payload
+    )
+    assert seen == []

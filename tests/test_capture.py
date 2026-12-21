@@ -4,6 +4,7 @@ import subprocess
 import frida
 import pytest
 
+from ypso_keys import capture as capture_module
 from ypso_keys.capture import (
     app_data_dir,
     capture,
@@ -119,10 +120,9 @@ def test_capture_order_and_cleanup(initial_bt, monkeypatch):
         assert donor.bt is False
         assert donor.listening
         assert donor.calls.index("stop") < donor.calls.index(("bluetooth", False))
-        assert kwargs["timeout"] == 45
         return success(*args, **kwargs)
 
-    monkeypatch.setattr(subprocess, "run", worker)
+    monkeypatch.setattr(capture_module, "run_worker", worker)
     assert capture(donor, profile(), SERVER) == {"synthetic": True}
     assert donor.bt == initial_bt
     assert not donor.listening
@@ -144,7 +144,7 @@ def test_mismatched_frida_version_never_starts_capture(monkeypatch):
         raise AssertionError("worker must not start")
 
     donor.root = root
-    monkeypatch.setattr(subprocess, "run", unexpected)
+    monkeypatch.setattr(capture_module, "run_worker", unexpected)
     with pytest.raises(ToolError) as error:
         capture(donor, profile(), SERVER)
     assert error.value.code == "frida_version"
@@ -161,14 +161,16 @@ def test_every_worker_failure_cleans_up(failure, monkeypatch):
 
     def worker(*args, **kwargs):
         if failure == "timeout":
-            raise subprocess.TimeoutExpired("worker", 45, output=b"SECRET")
+            raise ToolError(
+                "capture_timeout", "Extraction timed out; source cleanup was attempted."
+            )
         if failure == "interrupt":
             raise KeyboardInterrupt
         if failure == "malformed":
             return subprocess.CompletedProcess(args, 0, b"invalid json SECRET")
         return subprocess.CompletedProcess(args, 1, b'{"ok":false,"code":"SECRET"}')
 
-    monkeypatch.setattr(subprocess, "run", worker)
+    monkeypatch.setattr(capture_module, "run_worker", worker)
     with pytest.raises((ToolError, KeyboardInterrupt)) as error:
         capture(donor, profile(), SERVER)
     if failure == "interrupt":
@@ -235,7 +237,7 @@ def test_failed_app_stop_never_restores_bluetooth_and_keeps_recovery(monkeypatch
         donor.fail_stop = True
         return success(*args, **kwargs)
 
-    monkeypatch.setattr(subprocess, "run", worker)
+    monkeypatch.setattr(capture_module, "run_worker", worker)
     with pytest.raises(ToolError, match="Cleanup incomplete"):
         capture(donor, profile(), SERVER)
     assert donor.bt is False
@@ -256,7 +258,7 @@ def test_no_spawn_when_bluetooth_cannot_be_disabled(monkeypatch):
     def unexpected(*args, **kwargs):
         raise AssertionError("worker must not start")
 
-    monkeypatch.setattr(subprocess, "run", unexpected)
+    monkeypatch.setattr(capture_module, "run_worker", unexpected)
     with pytest.raises(ToolError, match="cannot disable"):
         capture(donor, profile(), SERVER)
     assert not donor.listening
@@ -358,7 +360,7 @@ def test_changed_encrypted_storage_prevents_export(monkeypatch):
         return original(command)
 
     donor.root = root
-    monkeypatch.setattr(subprocess, "run", success)
+    monkeypatch.setattr(capture_module, "run_worker", success)
     with pytest.raises(ToolError) as error:
         capture(donor, profile(), SERVER)
     assert error.value.code == "preferences_changed"
@@ -370,7 +372,7 @@ def test_progress_stages_and_broken_callback_never_skip_cleanup(monkeypatch):
     from ypso_keys.capture import STAGES
 
     donor = FakeDonor()
-    monkeypatch.setattr(subprocess, "run", success)
+    monkeypatch.setattr(capture_module, "run_worker", success)
     seen = []
     assert capture(donor, profile(), SERVER, seen.append) == {"synthetic": True}
     assert tuple(seen) == STAGES
@@ -393,3 +395,66 @@ def test_frozen_app_starts_worker_by_flag(monkeypatch):
     assert worker_command()[1:] == ["-m", "ypso_keys.worker"]
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     assert worker_command() == [sys.executable, WORKER_FLAG]
+
+
+def test_cancel_during_read_cleans_up_then_reports_cancelled(monkeypatch):
+    from ypso_keys.progress import CancelToken
+
+    donor = FakeDonor()
+    token = CancelToken()
+
+    def worker(request, reporter):
+        token.cancel()
+        reporter.check()
+
+    monkeypatch.setattr(capture_module, "run_worker", worker)
+    with pytest.raises(ToolError) as error:
+        capture(donor, profile(), SERVER, cancel=token)
+    assert error.value.code == "cancelled"
+    assert not donor.listening and donor.bt
+    assert ("bluetooth", True) in donor.calls
+    assert not recovery_path(donor.serial).exists()
+
+
+def test_cancel_before_start_touches_nothing():
+    from ypso_keys.progress import CancelToken
+
+    donor = FakeDonor()
+    token = CancelToken()
+    token.cancel()
+    with pytest.raises(ToolError) as error:
+        capture(donor, profile(), SERVER, cancel=token)
+    assert error.value.code == "cancelled"
+    assert "stop" not in donor.calls
+    assert not recovery_path(donor.serial).exists()
+
+
+def test_run_worker_kills_a_cancelled_worker(monkeypatch):
+    import sys
+    import time
+
+    from ypso_keys.progress import CancelToken, Reporter
+
+    monkeypatch.setattr(
+        capture_module,
+        "worker_command",
+        lambda: [sys.executable, "-c", "import time; time.sleep(30)"],
+    )
+    token = CancelToken()
+    token.cancel()
+    started = time.monotonic()
+    with pytest.raises(ToolError) as error:
+        capture_module.run_worker(b"{}", Reporter(None, token))
+    assert error.value.code == "cancelled"
+    assert time.monotonic() - started < 10
+
+
+def test_run_worker_returns_output(monkeypatch):
+    import sys
+
+    from ypso_keys.progress import Reporter
+
+    script = "import sys; sys.stdout.write(sys.stdin.read().upper())"
+    monkeypatch.setattr(capture_module, "worker_command", lambda: [sys.executable, "-c", script])
+    result = capture_module.run_worker(b"ok", Reporter())
+    assert (result.returncode, result.stdout) == (0, b"OK")

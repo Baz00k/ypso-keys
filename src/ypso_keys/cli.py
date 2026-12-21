@@ -6,15 +6,22 @@ import argparse
 import json
 import signal
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, NoReturn
 
-from . import __version__, api
+from . import __version__, api, messages
 from .aaps import DEFAULT_PACKAGE, DEFAULT_PREFERENCES, DOWNLOADS, import_session, merge_preferences
 from .adb import Adb
 from .errors import ToolError
 from .model import Session
+from .progress import Progress
 from .storage import read_private, write_private
+
+# Where the CLI has a command for a next step, say which.
+CLI_STEPS = {
+    "frida": "Install the matching frida-server: ypso-keys install-frida --source SERIAL",
+}
 
 SERVER_HELP = (
     "frida-server path on the source phone; defaults to YPSO_KEYS_FRIDA_SERVER or the "
@@ -129,23 +136,33 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
-def progress_printer(json_mode: bool) -> api.Progress | None:
+def progress_printer(json_mode: bool) -> Progress | None:
     if json_mode:
         return None
-    return lambda stage: print("... " + stage.replace("_", " "), file=sys.stderr, flush=True)
+
+    def show(stage: str, *transferred: int | None) -> None:
+        if not transferred:  # Byte counts are for graphical progress bars.
+            print("... " + messages.stage_text(stage), file=sys.stderr, flush=True)
+
+    return show
 
 
-def dispatch(args: argparse.Namespace, progress: api.Progress | None = None) -> dict[str, Any]:
+def dispatch(args: argparse.Namespace, progress: Progress | None = None) -> Mapping[str, Any]:
     if args.command == "devices":
         return {"devices": api.list_devices(args.details)}
     if args.command == "doctor":
-        checks = api.check_source(args.source, args.frida_server, args.profile)
+        checks: dict[str, Any] = dict(
+            api.check_source(args.source, args.frida_server, args.profile, progress)
+        )
         if args.target:
             target = api.check_target(args.target, args.aaps_package)
             checks["target"] = args.target
             checks["aaps_version"] = target["aaps_version"]
             checks["aaps_import_available"] = target["aaps_import_available"]
             checks["next_steps"] = checks["next_steps"] + target["next_steps"]
+        checks["advice"] = [
+            CLI_STEPS.get(step) or messages.next_step_text(step) for step in checks["next_steps"]
+        ]
         return checks
     if args.command == "install-frida":
         return api.install_frida(args.source, args.frida_server, args.from_file, progress)

@@ -22,12 +22,14 @@ import frida
 from .adb import Adb
 from .errors import ToolError
 from .paths import cache_dir, device_lock
+from .progress import CancelToken, Progress, Reporter
 from .storage import write_private
 
 REMOTE_DIR = "/data/local/tmp/ypso-keys"
 MAX_ARCHIVE = 100 * 1024 * 1024
 MAX_BINARY = 200 * 1024 * 1024
 TIMEOUT = 60
+CHUNK = 256 * 1024
 RELEASE_URL = "https://github.com/frida/frida/releases/download"
 
 DIGESTS: dict[str, dict[str, str]] = {
@@ -108,11 +110,29 @@ def _write_cache(path: Path, data: bytes) -> None:
         raise ToolError("file_write", "Cannot cache verified Frida server download.") from None
 
 
-def _download(url: str, urlopen: Callable[..., Any]) -> bytes:
+def _length(response: Any) -> int | None:
+    headers = getattr(response, "headers", None)
+    value = headers.get("Content-Length") if headers is not None else None
+    if isinstance(value, str) and value.isdigit() and 0 < int(value) <= MAX_ARCHIVE:
+        return int(value)
+    return None
+
+
+def _download(url: str, urlopen: Callable[..., Any], reporter: Reporter | None = None) -> bytes:
+    reporter = reporter or Reporter()
     response: Any = None
+    data = bytearray()
     try:
         response = urlopen(url, timeout=TIMEOUT)
-        data: bytes = response.read(MAX_ARCHIVE + 1)
+        total = _length(response)
+        reporter.transferred("downloading", 0, total)
+        while len(data) <= MAX_ARCHIVE:
+            reporter.check()
+            chunk = response.read(CHUNK)
+            if not chunk:
+                break
+            data += chunk
+            reporter.transferred("downloading", len(data), total)
     except (urllib.error.URLError, OSError, TimeoutError, http.client.HTTPException):
         raise ToolError(
             "frida_download_failed",
@@ -130,7 +150,7 @@ def _download(url: str, urlopen: Callable[..., Any]) -> bytes:
             "frida_download_failed",
             "Frida server download exceeded the size limit; check the internet connection or pass a downloaded file.",
         )
-    return data
+    return bytes(data)
 
 
 def _decompress(archive: bytes) -> bytes:
@@ -149,6 +169,7 @@ def fetch(
     version: str = frida.__version__,
     *,
     urlopen: Callable[..., Any] = urllib.request.urlopen,
+    reporter: Reporter | None = None,
 ) -> bytes:
     pin = _pin(arch, version)
     cache = cache_dir() / f"frida-server-{version}-android-{arch}.xz"
@@ -156,7 +177,7 @@ def fetch(
     if cached is not None and hashlib.sha256(cached).hexdigest() == pin:
         return _decompress(cached)
     url = f"{RELEASE_URL}/{version}/frida-server-{version}-android-{arch}.xz"
-    archive = _download(url, urlopen)
+    archive = _download(url, urlopen, reporter)
     if hashlib.sha256(archive).hexdigest() != pin:
         raise ToolError(
             "frida_download_corrupt", "Frida server download failed checksum verification."
@@ -219,28 +240,24 @@ def _valid_path(path: str) -> bool:
     )
 
 
-def _report(progress: Callable[[str], None] | None, stage: str) -> None:
-    if progress is not None:
-        try:
-            progress(stage)
-        except Exception:
-            pass
-
-
 def install(
     adb: Adb,
     path: str | None = None,
     binary: bytes | None = None,
     *,
-    progress: Callable[[str], None] | None = None,
+    progress: Progress | None = None,
+    cancel: CancelToken | None = None,
 ) -> dict[str, Any]:
+    """Install and verify frida-server. Cancellation stops before the phone is changed;
+    once the copy starts it runs to the end so no half-installed file is left."""
+    reporter = Reporter(progress, cancel)
     target = default_path() if path is None else path
     if not _valid_path(target):
         raise ToolError(
             "invalid_server", "Frida server must be an absolute Android executable path."
         )
     with device_lock(adb.serial):
-        _report(progress, "checking")
+        reporter.stage("checking")
         adb.ready()
         if adb.root("id -u").strip() != b"0":
             raise ToolError(
@@ -256,8 +273,8 @@ def install(
             }
         target_arch = arch(adb)
         if binary is None:
-            _report(progress, "downloading")
-            binary = fetch(target_arch)
+            reporter.stage("downloading")
+            binary = fetch(target_arch, reporter=reporter)
         if len(binary) > MAX_BINARY:
             raise ToolError("file_too_large", "Frida server binary exceeds the size limit.")
         tmp_remote = f"/data/local/tmp/.ypso-keys-frida-{secrets.token_hex(4)}"
@@ -265,7 +282,7 @@ def install(
         qtmp = shlex.quote(tmp_remote)
         qtarget = shlex.quote(target)
         qdir = shlex.quote(directory)
-        _report(progress, "pushing")
+        reporter.stage("pushing")
         with tempfile.TemporaryDirectory(prefix="ypso-keys-frida-") as folder:
             local = Path(folder) / "frida-server"
             write_private(local, binary)
@@ -281,7 +298,7 @@ def install(
                 except ToolError:
                     pass
                 raise
-        _report(progress, "verifying")
+        reporter.note("verifying")
         expected = hashlib.sha256(binary).hexdigest()
         try:
             output = adb.root(f"sha256sum {qtarget}")
