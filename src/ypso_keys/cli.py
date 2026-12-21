@@ -217,7 +217,11 @@ def main() -> None:
     signal.signal(signal.SIGTERM, interrupted)
     try:
         args = parser().parse_args()
-        result = {"ok": True, "command": args.command, **dispatch(args, progress_printer(json_mode))}
+        result = {
+            "ok": True,
+            "command": args.command,
+            **dispatch(args, progress_printer(json_mode)),
+        }
         print(json.dumps(result, indent=None if json_mode else 2))
     except ToolError as error:
         fail(json_mode, error.code, str(error), 2 if error.code == "usage" else 1)

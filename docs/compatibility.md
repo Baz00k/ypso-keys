@@ -6,19 +6,23 @@
 |---|---|---:|---:|---:|---|
 | `mylife-maui-v1` | mylife App | 2.6.1.001 | 15 | 17.17.0 | Repeated captures worked; encrypted preferences unchanged |
 
+The tool bundles and installs Frida 17.32.1. It pins that version; `frida-server` on the source phone must match, which the tool handles with `install-frida`. The device-side steps (root detection, `frida-server` install, the Bluetooth and listening-port checks, and the Frida spawn/attach/kill lifecycle) were exercised on an Android 17 device; the mylife capture itself is still verified only on the row above.
+
 Phone make and model do not matter. What matters is the app's storage layout and the Android and Frida versions.
 
 The tool checks its prerequisites but cannot confirm that other app, Android, or Frida versions work. Treat any other version as untested.
 
 ## Destination
 
-The experimental YpsoPump driver in [`Baz00k/AndroidAPS`](https://github.com/Baz00k/AndroidAPS) imports the canonical schema-v1 `.session.json` produced by `extract` directly, through Android's document picker:
+The YpsoPump driver in [`Baz00k/AndroidAPS-plus`](https://github.com/Baz00k/AndroidAPS-plus) imports the canonical schema-v1 `.session.json` produced by `extract` through its pairing wizard:
 
-**YpsoPump Preferences → Pump connection setup → Import file from ypso-keys**
+**YpsoPump screen → pair the pump (or Import key) → Open session file**
 
-`push-aaps` copies the file to the phone's `Download` folder for that picker. This needs plain ADB only: the AAPS phone does not need root, `run-as`, or a debuggable build. The driver parses the file with [`YpsoSessionDocument.kt`](https://github.com/Baz00k/AndroidAPS/blob/main/pump/ypsopump/src/main/kotlin/app/aaps/pump/ypsopump/provisioning/YpsoSessionDocument.kt), checks the key and pump identity, and installs the session only after an accepted encrypted status from the pump. See the driver's [connection setup guide](https://github.com/Baz00k/AndroidAPS/blob/main/pump/ypsopump/docs/provisioning.md).
+`push-aaps` copies the file to the phone's `Download` folder for that picker, which accepts `application/json`. This needs plain ADB only: the AAPS phone does not need root, `run-as`, or a debuggable build. The driver reads the file with [`YpsoKeyImport.kt`](https://github.com/Baz00k/AndroidAPS-plus/blob/main/pump/ypsopump/src/main/kotlin/app/aaps/pump/ypsopump/driver/YpsoKeyImport.kt), checks the pump identity against the paired pump, and installs the key only after the pump answers an encrypted status request.
 
-The schema fields are exactly those in `Session.document()`: `schema_version`, `pump` (`mac`, `serial`), `shared_key`, `created_at`, `captured_at`, `reboot_counter`, and `source`. Do not rewrite or re-order the file for AAPS; the driver rejects unknown fields and malformed values.
+What the AAPS+ driver reads from the file: `schema_version` (must be `1`), `pump.serial`, `pump.mac`, and `shared_key`. It ignores other fields rather than rejecting them, and it also accepts a bare 64-character hex key pasted into the same field. It requires the serial and address to belong together (serial `10xxxxxx`, address `EC:2A:F0` plus the serial minus 10,000,000 in hex); `inspect` reports this as `aaps_identity_ok`, and `push-aaps` refuses a file that fails it. The whole document `extract` writes (`schema_version`, `pump`, `shared_key`, `created_at`, `captured_at`, `reboot_counter`, `source`) is `Session.document()`. Do not hand-edit it.
+
+> The exact AAPS+ wizard wording and screenshots will be confirmed once that driver is finished. The older `Baz00k/AndroidAPS` driver reads the same file through a separate document (`YpsoSessionDocument.kt`) but rejects unknown fields; the file this tool writes works with both.
 
 `export-aaps` and `import-aaps` are legacy. They write the old preference keys `ypso_shared_key`, `ypso_pump_mac`, and optionally `ypso_reboot_counter`, which the current driver does not read. `import-aaps` also needs `run-as` access to a debuggable AAPS build. Use them only with a driver known to read those preferences.
 
@@ -29,7 +33,7 @@ A session key lasts at most 28 days.
 - `created_at` is the app's `sharedKeyDate`, the closest value available to when the key was generated.
 - `captured_at` is when you extracted the key. Extracting or re-exporting does not renew the key.
 
-The key expires at `created_at` plus 28 days. The pump does not report an expiry time, so the tool exports none.
+The key expires at `created_at` plus 28 days. The pump does not report an expiry time, so the session file carries none; `inspect` and the other summaries compute `expires_at` for your convenience only.
 
 ## Not verified
 

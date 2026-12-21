@@ -1,3 +1,5 @@
+"""Install a checksum-pinned frida-server matching the host Frida on the source phone."""
+
 from __future__ import annotations
 
 import hashlib
@@ -212,7 +214,10 @@ def _valid_path(path: str) -> bool:
 
 def _report(progress: Callable[[str], None] | None, stage: str) -> None:
     if progress is not None:
-        progress(stage)
+        try:
+            progress(stage)
+        except Exception:
+            pass
 
 
 def install(

@@ -184,9 +184,7 @@ def install_frida(
     binary = None
     if local_file is not None:
         binary = frida_install.load_local(local_file, frida_install.arch(adb))
-    return frida_install.install(
-        adb, resolve_frida_server(frida_server), binary, progress=progress
-    )
+    return frida_install.install(adb, resolve_frida_server(frida_server), binary, progress=progress)
 
 
 def extract(
@@ -283,8 +281,6 @@ def transfer(
         _report(progress, "installing_frida")
         frida_install.install(source_adb, server, progress=progress)
         result["frida_installed"] = True
-    extracted = extract(
-        source, expect_pump=expect_pump, frida_server=server, progress=progress
-    )
+    extracted = extract(source, expect_pump=expect_pump, frida_server=server, progress=progress)
     pushed = push(Path(extracted["output"]), target, remote_dir, progress)
     return {**result, **pushed, "output": extracted["output"], "source_serial": source}

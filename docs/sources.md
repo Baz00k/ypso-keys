@@ -13,8 +13,15 @@ Main reference for the pump protocol and app storage: [SandraK82/ypsopump-resear
 
 ## AAPS handoff
 
+Current target, [`Baz00k/AndroidAPS-plus`](https://github.com/Baz00k/AndroidAPS-plus):
+
+- [YpsoKeyImport.kt](https://github.com/Baz00k/AndroidAPS-plus/blob/main/pump/ypsopump/src/main/kotlin/app/aaps/pump/ypsopump/driver/YpsoKeyImport.kt) — parses the session file or a bare hex key
+- [YpsoIdentity.kt](https://github.com/Baz00k/AndroidAPS-plus/blob/main/pump/ypsopump/src/main/kotlin/app/aaps/pump/ypsopump/driver/YpsoIdentity.kt) — the serial↔address rule this tool mirrors in `model.aaps_identity_ok`
+- [YpsoPairWizardScreen.kt](https://github.com/Baz00k/AndroidAPS-plus/blob/main/pump/ypsopump/src/main/kotlin/app/aaps/pump/ypsopump/compose/YpsoPairWizardScreen.kt) — the import UI
+
+Previous driver, [`Baz00k/AndroidAPS`](https://github.com/Baz00k/AndroidAPS), still reads the same file:
+
 - [YpsoSessionDocument.kt](https://github.com/Baz00k/AndroidAPS/blob/main/pump/ypsopump/src/main/kotlin/app/aaps/pump/ypsopump/provisioning/YpsoSessionDocument.kt)
 - [YpsoPump connection setup](https://github.com/Baz00k/AndroidAPS/blob/main/pump/ypsopump/docs/provisioning.md)
-- [YpsoProvisioningActivity.kt](https://github.com/Baz00k/AndroidAPS/blob/main/pump/ypsopump/src/main/kotlin/app/aaps/pump/ypsopump/YpsoProvisioningActivity.kt)
 
 This repository includes no code from unlicensed third-party YpsoPump tools.
