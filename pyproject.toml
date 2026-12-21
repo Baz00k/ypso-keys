@@ -9,11 +9,19 @@ description = "Copy a YpsoPump session key from the mylife App to AndroidAPS"
 requires-python = ">=3.11"
 dependencies = ["frida==17.32.1"]
 
+[project.optional-dependencies]
+gui = ["PySide6-Essentials>=6.12.1,<7"]
+
 [project.scripts]
 ypso-keys = "ypso_keys.cli:main"
 
+[project.gui-scripts]
+ypso-keys-gui = "ypso_keys.gui.app:main"
+
 [dependency-groups]
 dev = ["pytest>=9.2,<10", "ruff>=0.17.8,<1", "mypy>=2.5,<3"]
+gui-dev = ["pytest-qt>=4.5,<5"]
+package = ["pyinstaller>=6.22,<7"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/ypso_keys"]
