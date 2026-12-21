@@ -61,11 +61,17 @@ def adb_executable() -> str:
     )
 
 
+# On Windows a GUI app would flash a console window for every adb call without this.
+NO_WINDOW: int = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
 def run(args: list[str], *, data: bytes | None = None, timeout: float = 15) -> bytes:
     if args and args[0] == "adb":
         args = [adb_executable(), *args[1:]]
     try:
-        result = subprocess.run(args, input=data, capture_output=True, timeout=timeout)
+        result = subprocess.run(
+            args, input=data, capture_output=True, timeout=timeout, creationflags=NO_WINDOW
+        )
     except FileNotFoundError:
         raise ToolError(
             "dependency_missing", "Required executable was not found on PATH."

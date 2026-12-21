@@ -13,7 +13,7 @@ from typing import Any
 
 import frida
 
-from .adb import Adb
+from .adb import NO_WINDOW, Adb
 from .errors import ToolError
 from .paths import device_lock, state_dir
 from .progress import CancelToken, Progress, Reporter
@@ -206,6 +206,7 @@ def run_worker(request: bytes, reporter: Reporter) -> subprocess.CompletedProces
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
+        creationflags=NO_WINDOW,
     )
     deadline = time.monotonic() + WORKER_TIMEOUT
     data: bytes | None = request
