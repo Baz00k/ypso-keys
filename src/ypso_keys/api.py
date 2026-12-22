@@ -43,7 +43,7 @@ from .capture import recover as recover_source
 from .errors import ToolError
 from .model import Session, mac_address, normalize
 from .paths import state_dir
-from .profiles import profile
+from .profiles import CAMAPS_PROFILES, is_camaps_profile, profile
 from .progress import CancelToken, Progress, Reporter
 from .results import (
     Device,
@@ -121,12 +121,17 @@ def describe_device(serial: str, package: str = DEFAULT_PACKAGE) -> DeviceDetail
         value = adb.shell("getprop " + prop).decode(errors="replace").strip()
         props[name] = value if re.fullmatch(r"[A-Za-z0-9 _.,()+-]{1,80}", value) else None
     source_package = profile()["package"]
+    camaps_found = [
+        profile_id for profile_id, cfg in CAMAPS_PROFILES.items() if _installed(adb, cfg["package"])
+    ]
     return {
         "model": props["model"],
         "android": props["android"],
         "sdk": props["sdk"],
         "abi": props["abi"],
         "mylife_installed": _installed(adb, source_package),
+        "camaps_installed": bool(camaps_found),
+        "camaps_profiles": camaps_found,
         "aaps_version": aaps_version(adb, package),
     }
 
@@ -138,17 +143,49 @@ def _installed(adb: Adb, package: str) -> bool:
         return False
 
 
+def _is_camaps_auto(profile_path: Path | str | None) -> bool:
+    if isinstance(profile_path, str):
+        return profile_path == "camaps"
+    if isinstance(profile_path, Path):
+        return (
+            len(profile_path.parts) == 1
+            and profile_path.name == "camaps"
+            and not profile_path.exists()
+        )
+    return False
+
+
+def _resolve_profile(adb: Adb, profile_path: Path | str | None) -> dict[str, Any]:
+    if _is_camaps_auto(profile_path):
+        found = [
+            profile_id
+            for profile_id, cfg in CAMAPS_PROFILES.items()
+            if _installed(adb, cfg["package"])
+        ]
+        if len(found) == 1:
+            return profile(found[0])
+        if len(found) > 1:
+            raise ToolError(
+                "ambiguous_profile",
+                "Multiple CamAPS variants are installed ("
+                + ", ".join(found)
+                + "); pass an explicit --profile.",
+            )
+        return profile("camaps-fx-mgdl-v1")
+    return profile(profile_path)
+
+
 def check_source(
     serial: str,
     frida_server: str | None = None,
-    profile_path: Path | None = None,
+    profile_path: Path | str | None = None,
     progress: Progress | None = None,
 ) -> SourceCheck:
     """Read-only readiness checks for the rooted source phone, with next-step codes."""
-    config = profile(profile_path)
     server = resolve_frida_server(frida_server)
     adb = Adb(serial)
     adb.ready()
+    config = _resolve_profile(adb, profile_path)
     checks: dict[str, Any] = {"source": serial, "profile": config["id"]}
     checks["root_method"] = _root_method(adb, Reporter(progress))
     checks["root"] = checks["root_method"] is not None
@@ -175,7 +212,7 @@ def check_source(
     elif not checks["frida_version_match"]:
         steps.append("frida")
     if not checks["app_installed"]:
-        steps.append("mylife")
+        steps.append("camaps" if is_camaps_profile(config) else "mylife")
     checks["next_steps"] = steps
     return cast(SourceCheck, checks)
 
@@ -227,7 +264,7 @@ def extract(
     pump_serial: str | None = None,
     output: Path | None = None,
     frida_server: str | None = None,
-    profile_path: Path | None = None,
+    profile_path: Path | str | None = None,
     progress: Progress | None = None,
     cancel: CancelToken | None = None,
     _adb: Adb | None = None,
@@ -237,7 +274,6 @@ def extract(
     ``_adb`` lets a caller that already prepared the phone (``transfer``) reuse its
     connection so root is not detected, and the root prompt not reported, a second time.
     """
-    config = profile(profile_path)
     expected = mac_address(expect_pump) if expect_pump else None
     target = output or default_output()
     if target.exists() or target.is_symlink():
@@ -247,8 +283,9 @@ def extract(
     server = resolve_frida_server(frida_server)
     reporter = Reporter(progress, cancel)
     adb = _adb if _adb is not None else Adb(serial)
+    config = _resolve_profile(adb, profile_path)
     _root_method(adb, reporter)
-    raw = capture(adb, config, server, progress, cancel)
+    raw = capture(adb, config, server, progress, cancel, expected_mac=expected)
     session = normalize(raw, config, expected, pump_serial)
     # The phone is already back to normal; from here on the run is not cancelled.
     reporter.note("saving_session")
@@ -307,7 +344,9 @@ def transfer(
     target: str,
     *,
     expect_pump: str | None = None,
+    pump_serial: str | None = None,
     frida_server: str | None = None,
+    profile_path: Path | str | None = None,
     install: bool = True,
     remote_dir: str = DOWNLOADS,
     progress: Progress | None = None,
@@ -338,7 +377,9 @@ def transfer(
     extracted = extract(
         source,
         expect_pump=expect_pump,
+        pump_serial=pump_serial,
         frida_server=server,
+        profile_path=profile_path,
         progress=progress,
         cancel=cancel,
         _adb=source_adb,

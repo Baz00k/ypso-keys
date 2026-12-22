@@ -15,6 +15,7 @@ import frida
 
 from .adb import NO_WINDOW, Adb
 from .errors import ToolError
+from .model import pstore_hash_for_mac, resolve_camaps_pstore_identities
 from .paths import device_lock, state_dir
 from .progress import CancelToken, Progress, Reporter
 from .storage import read_private, write_private
@@ -45,6 +46,62 @@ def preference_digest(adb: Adb, config: dict[str, Any]) -> bytes:
     if not re.fullmatch(rb"[a-f0-9]{64}", digest):
         raise ToolError("preference_digest", "Cannot fingerprint source encrypted preferences.")
     return digest
+
+
+def resolve_camaps_pstore(
+    adb: Adb, package: str, expected_mac: str | None = None
+) -> tuple[str, str, str]:
+    """Locate the single ``<64-hex>.pstore.xml`` file in CamAPS's ``shared_prefs``."""
+    prefs_dir = f"{app_data_dir(adb, package)}/shared_prefs"
+    listing = adb.root("ls -1 " + shlex.quote(prefs_dir) + " 2>/dev/null || true").decode(
+        errors="replace"
+    )
+    matches: list[tuple[str, str]] = []
+    for entry in sorted(listing.splitlines()):
+        name = entry.strip()
+        found = re.fullmatch(r"([0-9A-Fa-f]{64})\.pstore\.xml", name)
+        if found:
+            matches.append((name, found.group(1)))
+    if not matches:
+        raise ToolError(
+            "capture_failed",
+            "Cannot read source preferences (PREFERENCES_MISSING); "
+            "check profile, app unlock and Frida compatibility.",
+        )
+    if expected_mac is not None:
+        wanted = pstore_hash_for_mac(expected_mac)
+        selected = [(name, stem) for name, stem in matches if stem.upper() == wanted]
+        if len(selected) != 1:
+            raise ToolError("pump_mismatch", "Stored pump identity does not match --expect-pump.")
+        filename, stem = selected[0]
+        return f"{stem}.pstore", f"shared_prefs/{filename}", wanted
+    if len(matches) != 1:
+        resolved = resolve_camaps_pstore_identities(stem for _, stem in matches)
+        ypso_matches = [
+            (name, stem, resolved[stem.upper()])
+            for name, stem in matches
+            if stem.upper() in resolved
+        ]
+        if len(ypso_matches) == 1:
+            filename, stem, _ = ypso_matches[0]
+            return f"{stem}.pstore", f"shared_prefs/{filename}", stem.upper()
+        if len(ypso_matches) > 1:
+            pumps = ", ".join(
+                f"{mac} (serial {serial})"
+                for _, _, (mac, serial) in sorted(ypso_matches, key=lambda item: item[2][1])
+            )
+            raise ToolError(
+                "capture_failed",
+                "Cannot read source preferences (AMBIGUOUS_KEY_RECORD); "
+                f"multiple pump key stores found ({pumps}); pass --expect-pump to select one.",
+            )
+        raise ToolError(
+            "capture_failed",
+            "Cannot read source preferences (AMBIGUOUS_KEY_RECORD); "
+            "multiple pump key stores found; pass --expect-pump to select one.",
+        )
+    filename, stem = matches[0]
+    return f"{stem}.pstore", f"shared_prefs/{filename}", stem.upper()
 
 
 def stop_server(adb: Adb, pid: int, server: str) -> None:
@@ -235,6 +292,7 @@ def capture(
     server: str,
     progress: Progress | None = None,
     cancel: CancelToken | None = None,
+    expected_mac: str | None = None,
 ) -> dict[str, Any]:
     """Read the source app's stored session. Cancellation is honoured between steps and
     while the worker runs; cleanup always runs in full and is never cancelled."""
@@ -269,13 +327,21 @@ def capture(
         cleanup_failed = False
         original_digest: bytes | None = None
         preferences_changed = False
+        run_config = dict(config)
+        pstore_hash: str | None = None
         record = {"package": package, "server": server, "bluetooth_was_on": bt_was_on}
         journal(path, record)
         try:
             # Force-stop before disabling Bluetooth; no app is spawned until OFF is verified.
             report("stopping_app")
             adb.stop(package)
-            original_digest = preference_digest(adb, config)
+            if run_config["identity"] == "camaps-pstore-v1":
+                prefs_name, prefs_path, pstore_hash = resolve_camaps_pstore(
+                    adb, package, expected_mac
+                )
+                run_config["preferences"] = prefs_name
+                run_config["preferences_path"] = prefs_path
+            original_digest = preference_digest(adb, run_config)
             report("bluetooth_off")
             adb.set_bluetooth(False)
             # Refuse a busy endpoint: we must own the server we later stop.
@@ -301,7 +367,7 @@ def capture(
                 if time.monotonic() > deadline:
                     raise ToolError("frida_start", "Frida server did not start listening.")
                 time.sleep(0.2)
-            request = json.dumps({"address": f"127.0.0.1:{port}", "config": config}).encode()
+            request = json.dumps({"address": f"127.0.0.1:{port}", "config": run_config}).encode()
             report("reading_key")
             result = run_worker(request, reporter)
             response = worker_response(result.stdout)
@@ -348,7 +414,10 @@ def capture(
                     + suffix
                     + "); check profile, app unlock and Frida compatibility.",
                 )
-            return dict(response["data"])
+            data = dict(response["data"])
+            if pstore_hash is not None:
+                data["pstore_hash"] = pstore_hash
+            return data
         finally:
             reporter.note("cleaning_up")
             # Attempt every cleanup even if one fails. Never restore BT unless app stop succeeds.
@@ -370,7 +439,7 @@ def capture(
                     cleanup_failed = True
             if stopped and original_digest is not None:
                 try:
-                    preferences_changed = preference_digest(adb, config) != original_digest
+                    preferences_changed = preference_digest(adb, run_config) != original_digest
                 except ToolError:
                     cleanup_failed = True
             if stopped and bt_was_on:

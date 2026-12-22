@@ -36,7 +36,9 @@ class Parser(argparse.ArgumentParser):
 
 
 def parser() -> argparse.ArgumentParser:
-    p = Parser(description="Copy a YpsoPump session key from the mylife App to AndroidAPS.")
+    p = Parser(
+        description="Copy a YpsoPump session key from the mylife App or CamAPS FX to AndroidAPS."
+    )
     p.add_argument(
         "--json",
         action="store_true",
@@ -61,15 +63,22 @@ def parser() -> argparse.ArgumentParser:
         sub.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
         if name == "devices":
             sub.add_argument(
-                "--details", action="store_true", help="Show model, Android, mylife and AAPS"
+                "--details",
+                action="store_true",
+                help="Show model, Android, mylife, CamAPS and AAPS",
             )
         if name in ("doctor", "extract", "recover", "install-frida", "transfer"):
             sub.add_argument(
                 "--source", required=True, help="Exact ADB serial of rooted source device"
             )
-        if name in ("doctor", "extract"):
+        if name in ("doctor", "extract", "transfer"):
             sub.add_argument(
-                "--profile", type=Path, help="Explicit source adapter JSON; defaults to mylife MAUI"
+                "--profile",
+                help=(
+                    "Built-in source profile (mylife, camaps, camaps-fx-mgdl-v1, "
+                    "camaps-fx-mmoll-v1, camaps-fx-mmoll-ca-v1) or JSON file path; "
+                    "defaults to mylife"
+                ),
             )
         if name in ("doctor", "extract", "install-frida", "transfer"):
             sub.add_argument("--frida-server", help=SERVER_HELP)
@@ -93,14 +102,14 @@ def parser() -> argparse.ArgumentParser:
             )
         if name in ("extract", "transfer"):
             sub.add_argument("--expect-pump", help="Reject a different pump MAC")
+            sub.add_argument(
+                "--pump-serial", help="Required only for profiles using explicit identity"
+            )
         if name == "extract":
             sub.add_argument(
                 "--output",
                 type=Path,
                 help="New 0600 file; defaults to the configured application state directory",
-            )
-            sub.add_argument(
-                "--pump-serial", help="Required only for profiles using explicit identity"
             )
         if name in ("inspect", "push-aaps", "export-aaps", "import-aaps"):
             sub.add_argument("session", type=Path)
@@ -171,7 +180,9 @@ def dispatch(args: argparse.Namespace, progress: Progress | None = None) -> Mapp
             args.source,
             args.target,
             expect_pump=args.expect_pump,
+            pump_serial=args.pump_serial,
             frida_server=args.frida_server,
+            profile_path=args.profile,
             install=not args.no_install,
             remote_dir=args.remote_dir,
             progress=progress,

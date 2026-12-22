@@ -21,6 +21,91 @@ Java.performNow(() => {
     };
 });
 
+function resolveEnumConstant(enumClass, name) {
+  try {
+    return enumClass.valueOf(name);
+  } catch (_) {
+    return enumClass[name].value;
+  }
+}
+
+function createEncryptedPrefs(Prefs, config, context) {
+  const StringCls = Java.use('java.lang.String').class;
+  const ContextCls = Java.use('android.content.Context').class;
+  const SharedPrefsCls = Java.use('android.content.SharedPreferences').class;
+  const Modifier = Java.use('java.lang.reflect.Modifier');
+  let expectedKeyCls = null;
+  let expectedValCls = null;
+  try {
+    expectedKeyCls = Java.use(
+      'androidx.security.crypto.EncryptedSharedPreferences$PrefKeyEncryptionScheme'
+    ).class;
+    expectedValCls = Java.use(
+      'androidx.security.crypto.EncryptedSharedPreferences$PrefValueEncryptionScheme'
+    ).class;
+  } catch (_) {
+    // R8 may rename the inner scheme enums; fall back to matching enum parameters below.
+    expectedKeyCls = null;
+    expectedValCls = null;
+  }
+  const methods = Prefs.class.getDeclaredMethods();
+  let factory = null;
+  let keyTypeName = null;
+  let valTypeName = null;
+  for (let i = 0; i < methods.length; i++) {
+    const m = methods[i];
+    if (!Modifier.isStatic(m.getModifiers())) continue;
+    if (!SharedPrefsCls.isAssignableFrom(m.getReturnType())) continue;
+    const params = m.getParameterTypes();
+    if (
+      params.length === 5 &&
+      params[0].equals(StringCls) &&
+      params[1].equals(StringCls) &&
+      params[2].equals(ContextCls) &&
+      (expectedKeyCls !== null
+        ? params[3].equals(expectedKeyCls) && params[4].equals(expectedValCls)
+        : params[3].isEnum() && params[4].isEnum())
+    ) {
+      if (factory !== null) {
+        throw new Error('AMBIGUOUS_FACTORY');
+      }
+      factory = m;
+      keyTypeName = String(params[3].getName());
+      valTypeName = String(params[4].getName());
+    }
+  }
+  if (factory === null) {
+    throw new Error('FACTORY_MISSING');
+  }
+  const keys = Java.use(keyTypeName);
+  const values = Java.use(valTypeName);
+  factory.setAccessible(true);
+  const args = Java.array('java.lang.Object', [
+    config.preferences,
+    config.alias,
+    context,
+    resolveEnumConstant(keys, 'AES256_SIV'),
+    resolveEnumConstant(values, 'AES256_GCM'),
+  ]);
+  return Java.cast(factory.invoke(null, args), Java.use('android.content.SharedPreferences'));
+}
+
+function readScalar(prefs, key) {
+  if (!prefs.contains(key)) {
+    return null;
+  }
+  try {
+    const value = prefs.getString(key, null);
+    return value === null ? null : String(value);
+  } catch (_) {
+    try {
+      return String(prefs.getLong(key, -1));
+    } catch (_) {
+      return String(prefs.getInt(key, -1));
+    }
+  }
+}
+
 // The host imposes a deadline and always force-stops the app after this RPC.
 rpc.exports.read = (config) => new Promise((resolve, reject) => {
   Java.performNow(() => {
@@ -48,32 +133,34 @@ rpc.exports.read = (config) => new Promise((resolve, reject) => {
       if (!store.containsAlias(config.alias)) { reject(new Error('MASTER_KEY_MISSING')); return; }
       stage = 'classes';
       const Prefs = Java.use('androidx.security.crypto.EncryptedSharedPreferences');
-      const keys = Java.use('androidx.security.crypto.EncryptedSharedPreferences$PrefKeyEncryptionScheme');
-      const values = Java.use('androidx.security.crypto.EncryptedSharedPreferences$PrefValueEncryptionScheme');
       stage = 'create';
-      const prefs = Prefs.create.overload('java.lang.String', 'java.lang.String',
-        'android.content.Context',
-        'androidx.security.crypto.EncryptedSharedPreferences$PrefKeyEncryptionScheme',
-        'androidx.security.crypto.EncryptedSharedPreferences$PrefValueEncryptionScheme')
-        .call(Prefs, config.preferences, config.alias, context, keys.valueOf('AES256_SIV'),
-          values.valueOf('AES256_GCM'));
+      const prefs = createEncryptedPrefs(Prefs, config, context);
       stage = 'read';
-      // Decrypt preference NAMES only. Never enumerate credential/private-key values.
-      const encryptedNames = plain.getAll().keySet().iterator();
-      const prefixes = [];
-      while (encryptedNames.hasNext()) {
-        const encrypted = String(encryptedNames.next());
-        if (encrypted.startsWith('__androidx_security_crypto_')) continue;
-        const name = String(Java.cast(prefs, Prefs).decryptKey(encrypted));
-        if (name.endsWith(config.fields.shared_key)) {
-          prefixes.push(name.slice(0, -config.fields.shared_key.length));
-        }
-      }
-      if (prefixes.length !== 1) { reject(new Error('AMBIGUOUS_KEY_RECORD')); return; }
       const result = {};
-      for (const [field, name] of Object.entries(config.fields)) {
-        const value = prefs.getString(prefixes[0] + name, null);
-        result[field] = value === null ? null : String(value);
+      if (config.identity === 'camaps-pstore-v1') {
+        // CamAPS FX stores bare key names; read only the configured fields (never getAll).
+        if (!prefs.contains(config.fields.shared_key)) {
+          reject(new Error('AMBIGUOUS_KEY_RECORD')); return;
+        }
+        for (const [field, name] of Object.entries(config.fields)) {
+          result[field] = readScalar(prefs, name);
+        }
+      } else {
+        // Decrypt preference NAMES only. Never enumerate credential/private-key values.
+        const encryptedNames = plain.getAll().keySet().iterator();
+        const prefixes = [];
+        while (encryptedNames.hasNext()) {
+          const encrypted = String(encryptedNames.next());
+          if (encrypted.startsWith('__androidx_security_crypto_')) continue;
+          const name = String(Java.cast(prefs, Prefs).decryptKey(encrypted));
+          if (name.endsWith(config.fields.shared_key)) {
+            prefixes.push(name.slice(0, -config.fields.shared_key.length));
+          }
+        }
+        if (prefixes.length !== 1) { reject(new Error('AMBIGUOUS_KEY_RECORD')); return; }
+        for (const [field, name] of Object.entries(config.fields)) {
+          result[field] = readScalar(prefs, prefixes[0] + name);
+        }
       }
       const info = context.getPackageManager().getPackageInfo(config.package, 0);
       result.app_version = String(info.versionName.value);

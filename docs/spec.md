@@ -17,7 +17,7 @@
 - Hand the canonical schema-v1 session file to the AAPS+ YpsoPump driver through shared storage and its file picker, without root or a debuggable target build, and refuse a file whose pump identity that driver would reject.
 - Download only `frida-server`, over HTTPS, verified against a pinned checksum; nothing about the key, pump, or device leaves the computer.
 - Keep the legacy status-only preferences export and `run-as` import for builds that still read those preferences, clearly marked as legacy.
-- Label unsupported sources, including CamAPS, as unsupported instead of guessing.
+- Label unsupported or hardware-unverified sources honestly instead of guessing.
 
 ## Rules for contributors
 

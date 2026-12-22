@@ -1,6 +1,18 @@
 # Source profile v1
 
-A profile tells the tool where an app keeps its encrypted preferences and how to read them. It is a JSON file with exactly these fields:
+A profile tells the tool where an app keeps its encrypted preferences and how to read them. Pass a built-in profile name or a JSON file path with `--profile` to `doctor`, `extract`, or `transfer`.
+
+Built-in profiles:
+
+- `mylife-maui-v1` (alias `mylife`, default): mylife App (`net.sinovo.mylife.app`)
+- `camaps`: auto-detects the single installed CamAPS FX / HX variant on the source phone
+- `camaps-fx-mgdl-v1` (alias `camaps-mgdl`): `com.camdiab.fx_alert.mgdl`
+- `camaps-fx-mmoll-v1` (alias `camaps-mmoll`): `com.camdiab.fx_alert.mmoll`
+- `camaps-fx-mmoll-ca-v1` (alias `camaps-mmoll-ca`): `com.camdiab.fx_alert.mmoll.ca`
+- `camaps-hx-mgdl-v1`: `com.camdiab.fx_alert.hx.mgdl`
+- `camaps-hx-mmoll-v1`: `com.camdiab.fx_alert.hx.mmoll`
+
+A custom profile is a JSON file with exactly these fields:
 
 ```json
 {
@@ -20,9 +32,9 @@ A profile tells the tool where an app keeps its encrypted preferences and how to
 }
 ```
 
-This example shows the format only. It is not a working CamAPS configuration; you must fill in values verified for the app and version. Pass the file with `--profile` to `doctor` or `extract`.
+This example shows the format only; fill in values verified for your target app and version.
 
-- `identity`: how the tool learns which pump the key belongs to. `mylife-db-v1` reads the mylife database and converts the stored UUID to the pump's Bluetooth address. `explicit` requires both `--expect-pump` and `--pump-serial` on the command line and records that.
+- `identity`: how the tool learns which pump the key belongs to. `mylife-db-v1` reads the mylife database and converts the stored UUID to the pump's Bluetooth address. `camaps-pstore-v1` locates CamAPS FX's `shared_prefs/<SHA256(btAddress)>.pstore.xml` encrypted store (requiring `preferences: "*.pstore"`, `preferences_path: "shared_prefs/*.pstore.xml"`, and `identity_config: null`), reads bare keys (`sharedKey`, `sharedKeyDate`, `rebootCounter`) via a reflectively discovered `EncryptedSharedPreferences` factory (tolerating DexGuard/R8 method and inner scheme-enum renaming), and recovers the pump's serial and Bluetooth address from the filename hash (ignoring non-YpsoPump `.pstore.xml` files and requiring `--expect-pump` if multiple YpsoPump stores exist). `explicit` requires both `--expect-pump` and `--pump-serial` on the command line and records that.
 - `preferences_path`: path to the encrypted file inside the app's data folder. It is only used to confirm the file did not change. It must be relative and cannot contain `..`.
 - `identity_config`: `null` for explicit identity. The built-in mylife adapter keeps its database path and fixed read-only query here. A custom profile that uses `mylife-db-v1` must repeat the built-in query exactly. Any other SQL is rejected, and a different database schema needs a new, reviewed identity strategy in the code.
 - `encoding`: `hex` or `base64`, nothing else. The tool does not guess the encoding or scan memory.

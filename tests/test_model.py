@@ -157,3 +157,101 @@ def test_profile_rejects_unsafe_relative_paths(tmp_path, relative):
     path.write_text(json.dumps(config))
     with pytest.raises(ToolError):
         profile(path)
+
+
+@pytest.mark.parametrize(
+    ("spec", "expected_id", "expected_pkg"),
+    [
+        ("mylife", "mylife-maui-v1", "net.sinovo.mylife.app"),
+        ("camaps-fx-mgdl-v1", "camaps-fx-mgdl-v1", "com.camdiab.fx_alert.mgdl"),
+        ("camaps-mgdl", "camaps-fx-mgdl-v1", "com.camdiab.fx_alert.mgdl"),
+        ("camaps-fx-mmoll-v1", "camaps-fx-mmoll-v1", "com.camdiab.fx_alert.mmoll"),
+        ("camaps-mmoll", "camaps-fx-mmoll-v1", "com.camdiab.fx_alert.mmoll"),
+        ("camaps-fx-mmoll-ca-v1", "camaps-fx-mmoll-ca-v1", "com.camdiab.fx_alert.mmoll.ca"),
+        ("camaps-mmoll-ca", "camaps-fx-mmoll-ca-v1", "com.camdiab.fx_alert.mmoll.ca"),
+        ("camaps-hx-mgdl-v1", "camaps-hx-mgdl-v1", "com.camdiab.fx_alert.hx.mgdl"),
+        ("camaps-hx-mmoll-v1", "camaps-hx-mmoll-v1", "com.camdiab.fx_alert.hx.mmoll"),
+    ],
+)
+def test_builtin_profiles_and_aliases(spec, expected_id, expected_pkg):
+    cfg = profile(spec)
+    assert cfg["id"] == expected_id
+    assert cfg["package"] == expected_pkg
+
+
+def test_camaps_custom_profile_validation(tmp_path):
+    cfg = profile("camaps-fx-mgdl-v1")
+    cfg["id"] = "camaps-custom-v1"
+    path = tmp_path / "camaps.json"
+    path.write_text(json.dumps(cfg))
+    assert profile(path)["identity"] == "camaps-pstore-v1"
+
+    bad = dict(cfg, preferences_path="shared_prefs/arbitrary*.xml")
+    path.write_text(json.dumps(bad))
+    with pytest.raises(ToolError) as err:
+        profile(path)
+    assert err.value.code == "invalid_profile"
+
+
+def test_camaps_pstore_identity_and_normalize():
+    from ypso_keys.model import pstore_hash_for_mac, resolve_camaps_pstore_identity
+
+    # Serial 10000042 -> offset 42 (0x00002A) -> EC:2A:F0:00:00:2A
+    mac = "EC:2A:F0:00:00:2A"
+    pstore_hash = pstore_hash_for_mac(mac)
+    assert len(pstore_hash) == 64
+    assert resolve_camaps_pstore_identity(pstore_hash) == (mac, "10000042")
+    assert resolve_camaps_pstore_identity(pstore_hash.lower(), expected_mac=mac) == (
+        mac,
+        "10000042",
+    )
+
+    with pytest.raises(ToolError) as err:
+        resolve_camaps_pstore_identity(pstore_hash, expected_mac="EC:2A:F0:00:00:2B")
+    assert err.value.code == "pump_mismatch"
+
+    cfg = profile("camaps-fx-mgdl-v1")
+    raw = {
+        "shared_key": "22" * 32,
+        "created_at": "1771000000000",
+        "reboot_counter": "7",
+        "pstore_hash": pstore_hash,
+        "app_version": "1.4(193).111",
+    }
+    session = normalize(raw, cfg)
+    assert session.pump_mac == mac
+    assert session.pump_serial == "10000042"
+    assert session.aaps_identity_ok is True
+    assert session.reboot_counter == 7
+    assert session.source == {
+        "profile": "camaps-fx-mgdl-v1",
+        "package": "com.camdiab.fx_alert.mgdl",
+        "app_version": "1.4(193).111",
+        "identity": "camaps-pstore-v1",
+    }
+
+
+def test_camaps_pstore_unresolvable_hash_fails_invalid_source():
+    cfg = profile("camaps-fx-mgdl-v1")
+    raw = {
+        "shared_key": "22" * 32,
+        "created_at": "1771000000000",
+        "reboot_counter": None,
+        "pstore_hash": "00" * 32,
+        "app_version": "1.4(193).111",
+    }
+    with pytest.raises(ToolError) as err:
+        normalize(raw, cfg)
+    assert err.value.code == "invalid_source"
+
+
+def test_camaps_pstore_identities_resolves_multiple_in_one_pass():
+    from ypso_keys.model import pstore_hash_for_mac, resolve_camaps_pstore_identities
+
+    h1 = pstore_hash_for_mac("EC:2A:F0:00:00:05")
+    h2 = pstore_hash_for_mac("EC:2A:F0:00:00:0A")
+    resolved = resolve_camaps_pstore_identities([h1.lower(), h2, "not-a-hash"])
+    assert resolved == {
+        h1: ("EC:2A:F0:00:00:05", "10000005"),
+        h2: ("EC:2A:F0:00:00:0A", "10000010"),
+    }

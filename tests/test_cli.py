@@ -62,3 +62,16 @@ def test_export_is_explicit_private_and_counter_free(session, tmp_path):
         assert os.stat(output).st_mode & 0o777 == 0o600
     assert b"write_counter" not in output.read_bytes()
     assert session.shared_key.hex().encode() not in result.stdout + result.stderr
+
+
+def test_cli_accepts_camaps_profile_on_doctor_extract_and_transfer():
+    from ypso_keys.cli import parser
+
+    p = parser()
+    for cmd in (
+        ["doctor", "--source", "S1", "--profile", "camaps"],
+        ["extract", "--source", "S1", "--profile", "camaps-fx-mgdl-v1"],
+        ["transfer", "--source", "S1", "--target", "T1", "--profile", "camaps-fx-mmoll-v1"],
+    ):
+        args = p.parse_args(cmd)
+        assert args.profile is not None

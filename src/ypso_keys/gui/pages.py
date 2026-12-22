@@ -183,7 +183,9 @@ class WelcomePage(WizardPage):
         layout.setSpacing(14)
         layout.addWidget(_heading("YpsoPump key for AAPS"))
         layout.addWidget(
-            _subtitle("Copy your pump's key from the mylife App to AndroidAPS in a few steps.")
+            _subtitle(
+                "Copy your pump's key from CamAPS FX or the mylife App to AndroidAPS in a few steps."
+            )
         )
 
         card = QWidget(self)
@@ -195,8 +197,8 @@ class WelcomePage(WizardPage):
         section.setObjectName("sectionLabel")
         card_layout.addWidget(section)
         needed = QLabel(
-            "•  A rooted phone with the mylife App, at least device-level Play Integrity, "
-            "and your pump connected in the mylife App\n"
+            "•  A rooted phone with CamAPS FX or the mylife App, at least device-level Play "
+            "Integrity, and your pump connected in the app\n"
             "•  A phone with AndroidAPS and the YpsoPump driver (can be the same phone)\n"
             "•  USB debugging turned on on the phone(s) and a USB cable\n"
             "•  An internet connection",
@@ -252,6 +254,8 @@ def _device_label(device: Device) -> str:
         parts.append(f"Android {android}")
     parts.append(serial)
     hints: list[str] = []
+    if device.get("camaps_installed"):
+        hints.append("CamAPS FX installed")
     if device.get("mylife_installed"):
         hints.append("mylife App installed")
     version = device.get("aaps_version")
@@ -277,16 +281,24 @@ class PhonesPage(WizardPage):
         picker_layout.setContentsMargins(18, 16, 18, 16)
         picker_layout.setSpacing(12)
 
+        self._devices_by_serial: dict[str, Device] = {}
+
         form = QFormLayout()
         self.source_combo = FlatComboBox(self)
         self.source_combo.setObjectName("sourceCombo")
-        self.source_combo.currentIndexChanged.connect(self._selection_changed)
+        self.source_combo.currentIndexChanged.connect(self._source_changed)
+        self.profile_combo = FlatComboBox(self)
+        self.profile_combo.setObjectName("profileCombo")
+        self.profile_combo.addItem("mylife App", None)
+        self.profile_combo.addItem("CamAPS FX", "camaps")
+        self.profile_combo.currentIndexChanged.connect(self._selection_changed)
         self.target_combo = FlatComboBox(self)
         self.target_combo.setObjectName("targetCombo")
         self.target_combo.currentIndexChanged.connect(self._selection_changed)
         for combo in (self.source_combo, self.target_combo):
             combo.addItem("Select a phone…", None)
-        form.addRow("mylife App phone (rooted)", self.source_combo)
+        form.addRow("Source phone (rooted)", self.source_combo)
+        form.addRow("Source app", self.profile_combo)
         form.addRow("AAPS phone", self.target_combo)
         picker_layout.addLayout(form)
 
@@ -334,6 +346,9 @@ class PhonesPage(WizardPage):
 
     def _devices_loaded(self, result: Any) -> None:
         devices = list(cast("list[Device]", result))
+        self._devices_by_serial = {
+            device["serial"]: device for device in devices if "serial" in device
+        }
         source_previous = self.source_combo.currentData()
         target_previous = self.target_combo.currentData()
         self._fill_combo(
@@ -346,6 +361,7 @@ class PhonesPage(WizardPage):
             devices,
             target_previous if isinstance(target_previous, str) else None,
         )
+        self._suggest_profile()
 
     def _fill_combo(self, combo: QComboBox, devices: list[Device], previous: str | None) -> None:
         combo.blockSignals(True)
@@ -388,6 +404,28 @@ class PhonesPage(WizardPage):
         self.errors.set_controls_enabled(True)
         self.wizard.nav_changed()
 
+    def _source_changed(self, _index: int = -1) -> None:
+        self._suggest_profile()
+        self.wizard.nav_changed()
+
+    def _suggest_profile(self) -> None:
+        source = self.source_combo.currentData()
+        if not isinstance(source, str):
+            return
+        device = self._devices_by_serial.get(source)
+        if device is None:
+            return
+        has_camaps = bool(device.get("camaps_installed"))
+        has_mylife = bool(device.get("mylife_installed"))
+        if has_camaps and not has_mylife:
+            idx = self.profile_combo.findData("camaps")
+            if idx >= 0:
+                self.profile_combo.setCurrentIndex(idx)
+        elif has_mylife and not has_camaps:
+            idx = self.profile_combo.findData(None)
+            if idx >= 0:
+                self.profile_combo.setCurrentIndex(idx)
+
     def _selection_changed(self, _index: int = -1) -> None:
         self.wizard.nav_changed()
 
@@ -398,6 +436,10 @@ class PhonesPage(WizardPage):
             source if isinstance(source, str) else None,
             target if isinstance(target, str) else None,
         )
+
+    def selected_profile(self) -> str | None:
+        value = self.profile_combo.currentData()
+        return value if isinstance(value, str) else None
 
     def can_go_next(self) -> bool:
         source, target = self.selection()
@@ -438,12 +480,16 @@ class PhonesPage(WizardPage):
         self.errors.set_controls_enabled(True)
 
     def reset(self) -> None:
+        self._devices_by_serial.clear()
         for combo in (self.source_combo, self.target_combo):
             combo.blockSignals(True)
             combo.clear()
             combo.addItem("Select a phone…", None)
             combo.setCurrentIndex(0)
             combo.blockSignals(False)
+        self.profile_combo.blockSignals(True)
+        self.profile_combo.setCurrentIndex(0)
+        self.profile_combo.blockSignals(False)
         self.errors.clear()
         self.refresh_button.setEnabled(True)
 
@@ -647,9 +693,12 @@ class CheckPage(WizardPage):
         self.target_steps.hide()
         self.status_label.setText("Checking the phones…")
         frida = self.frida_server_value()
+        source_profile = self.wizard.source_profile
 
         def work(report: ProgressCallback) -> tuple[Any, Any]:
-            source_check = api.check_source(source, frida, progress=report)
+            source_check = api.check_source(
+                source, frida, profile_path=source_profile, progress=report
+            )
             target_check = api.check_target(target)
             return source_check, target_check
 
@@ -890,13 +939,10 @@ class PreparePumpPage(WizardPage):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(28, 28, 28, 20)
         layout.setSpacing(14)
-        layout.addWidget(_heading("Prepare the pump in the mylife App"))
-        layout.addWidget(
-            _subtitle(
-                "The mylife App needs to connect to your pump first to obtain a key before "
-                "key extraction can work."
-            )
-        )
+        self.heading_label = _heading("")
+        self.subtitle_label = _subtitle("")
+        layout.addWidget(self.heading_label)
+        layout.addWidget(self.subtitle_label)
 
         card = QWidget(self)
         card.setObjectName("card")
@@ -906,24 +952,38 @@ class PreparePumpPage(WizardPage):
         section = QLabel("Steps", card)
         section.setObjectName("sectionLabel")
         card_layout.addWidget(section)
-        steps = QLabel(
+        self.steps_label = QLabel("", card)
+        self.steps_label.setObjectName("stepsLabel")
+        self.steps_label.setWordWrap(True)
+        card_layout.addWidget(self.steps_label)
+        layout.addWidget(card)
+
+        self.confirm_checkbox = QCheckBox("", self)
+        self.confirm_checkbox.toggled.connect(self._confirmation_toggled)
+        layout.addWidget(self.confirm_checkbox)
+        layout.addStretch(1)
+        self._refresh_copy()
+
+    def _refresh_copy(self) -> None:
+        app = self.wizard.source_app_name()
+        article = "the " if app == "mylife App" else ""
+        self.heading_label.setText(f"Prepare the pump in {article}{app}")
+        self.subtitle_label.setText(
+            f"{'The ' if article else ''}{app} needs to connect to your pump first to obtain a "
+            "key before key extraction can work."
+        )
+        self.steps_label.setText(
             "1.  If you use AndroidAPS, stop it from connecting to your pump first "
             "(for example, turn off Bluetooth on the AAPS phone or force-stop AAPS).\n"
             "2.  Make sure the source phone has an active internet connection and at least "
             "device-level Play Integrity.\n"
-            "3.  Open the mylife App on the source phone and connect your pump (ideally right "
-            "before extraction) so the app performs the key exchange and obtains a key.",
-            card,
+            f"3.  Open {article}{app} on the source phone and connect your pump (ideally right "
+            "before extraction) so the app performs the key exchange and obtains a key."
         )
-        steps.setObjectName("stepsLabel")
-        steps.setWordWrap(True)
-        card_layout.addWidget(steps)
-        layout.addWidget(card)
+        self.confirm_checkbox.setText(f"I have connected my pump in {article}{app}")
 
-        self.confirm_checkbox = QCheckBox("I have connected my pump in the mylife App", self)
-        self.confirm_checkbox.toggled.connect(self._confirmation_toggled)
-        layout.addWidget(self.confirm_checkbox)
-        layout.addStretch(1)
+    def on_enter(self) -> None:
+        self._refresh_copy()
 
     def _confirmation_toggled(self, _checked: bool = False) -> None:
         self.wizard.nav_changed()
@@ -1009,13 +1069,15 @@ class TransferPage(WizardPage):
 
     def _refresh_summary(self) -> None:
         wizard = self.wizard
-        self.summary_source.setText(f"Source phone (mylife App): {wizard.source or 'not chosen'}")
+        app = wizard.source_app_name()
+        article = "the " if app == "mylife App" else ""
+        self.summary_source.setText(f"Source phone ({app}): {wizard.source or 'not chosen'}")
         self.summary_target.setText(f"AAPS phone: {wizard.target or 'not chosen'}")
         expect = wizard.check_page.expect_pump_value()
         if expect:
             self.summary_pump.setText(f"Expected pump address: {expect}")
         else:
-            self.summary_pump.setText("Expected pump: any pump found in the mylife App")
+            self.summary_pump.setText(f"Expected pump: any pump found in {article}{app}")
         frida = wizard.check_page.frida_server_value()
         self.summary_frida.setText(f"Frida server path: {frida or 'default'}")
 
@@ -1044,6 +1106,7 @@ class TransferPage(WizardPage):
         self._result = None
         expect_pump = self.wizard.check_page.expect_pump_value()
         frida = self.wizard.check_page.frida_server_value()
+        source_profile = self.wizard.source_profile
         self.errors.clear()
         self.errors.set_controls_enabled(False)
         self.start_button.setEnabled(False)
@@ -1060,6 +1123,7 @@ class TransferPage(WizardPage):
                 target,
                 expect_pump=expect_pump,
                 frida_server=frida,
+                profile_path=source_profile,
                 progress=report,
                 cancel=token,
             )
