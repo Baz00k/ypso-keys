@@ -58,9 +58,9 @@ to `None` even when the parent passed pipes. In that case `worker.main()` falls 
 the raw inherited descriptors 0 and 1 (`os.fdopen(..., closefd=False)`) and uses the
 same one-line JSON protocol.
 
-`agent.js`, `data/` (the built-in source profile and the shared error codes) and the
+`agent.js`, `data/` (the built-in source profiles and the shared error codes) and the
 package metadata are bundled as package data; frida's native extension is included.
-`agent.js` and the built-in profile are read with `importlib.resources`. User-supplied
+`agent.js` and the built-in profiles are read with `importlib.resources`. User-supplied
 profiles stay external files.
 
 ## adb is not bundled
@@ -85,9 +85,11 @@ on its own builds and publishes nothing.
 3. Publishing triggers [`.github/workflows/package.yml`](../.github/workflows/package.yml).
    It checks that the tag matches the `pyproject.toml` version (`v0.3.0` or `0.3.0` for
    version `0.3.0`) and fails without uploading anything if it does not.
-4. It builds on `ubuntu-latest`, `macos-latest` and `windows-latest` with Python 3.13,
-   runs the frozen worker smoke test, packages each build, and then the `publish` job
-   attaches the archives and a `SHA256SUMS.txt` to the release with
+4. It builds desktop packages on `ubuntu-latest`, `macos-latest` and `windows-latest`
+   with Python 3.13 (running the frozen worker smoke test), builds the ARM64 Android APK
+   (`build-android`, signed with the release keystore secrets documented in
+   [`android/README.md`](../android/README.md#release-signing)), and then the `publish`
+   job attaches all archives, the APK, and a `SHA256SUMS.txt` to the release with
    `gh release upload --clobber`. Re-running the workflow replaces the assets.
 
 Only the `publish` job gets `contents: write`; everything else runs with read-only
@@ -97,6 +99,7 @@ Release assets (`<version>` is the release tag):
 
 | OS | Asset | What the user does |
 | --- | --- | --- |
+| Android 10+ (ARM64) | `ypso-keys-<version>-android-arm64.apk` | Install on the rooted source phone and open **Ypso Keys** |
 | Windows x64 | `ypso-keys-<version>-windows-x64.zip` | Extract, open the `ypso-keys` folder, run `ypso-keys.exe` |
 | macOS (Apple silicon) | `ypso-keys-<version>-macos-arm64.dmg` | Open, drag `ypso-keys.app` to Applications, open it |
 | Linux x64 | `ypso-keys-<version>-linux-x64.tar.gz` | `tar -xzf`, run `ypso-keys/ypso-keys` |

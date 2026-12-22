@@ -4,10 +4,10 @@
 
 | Adapter | Application | App version | Android | Frida | Status |
 |---|---|---:|---:|---:|---|
-| `mylife-maui-v1` | mylife App | 2.6.1.001 | 15 | 17.17.0 | Repeated captures worked; encrypted preferences unchanged |
+| `mylife-maui-v1` | mylife App | 2.6.1.001 | 15 | 17.17.0 / 17.32.1 | Repeated captures worked on desktop (`frida-server`) and Android app (`frida-inject` 17.32.1, arm64, Magisk 31.1); encrypted preferences unchanged |
 | `camaps-fx-*-v1` / `camaps-hx-*-v1` | CamAPS FX / HX | 1.4(189).101 – 1.4(193).201 | — | 17.32.1 | Storage layout verified from APKs; pending physical-device verification |
 
-The tool bundles and installs Frida 17.32.1. It pins that version; `frida-server` on the source phone must match, which the tool handles with `install-frida`. The device-side steps (root detection, `frida-server` install, the Bluetooth and listening-port checks, and the Frida spawn/attach/kill lifecycle) were exercised on an Android 17 device; the mylife capture itself is still verified only on the row above.
+The desktop tool pins and installs Frida 17.32.1 (`frida-server` on the source phone must match, handled by `install-frida`). The Android app bundles a checksum-pinned `frida-inject` 17.32.1 (`arm64-v8a`) binary and requires Android 10+ (API 29+), 64-bit ARM, the main Android user, and root (`su` via Magisk, KernelSU, APatch, or LineageOS). The desktop device-side steps (root detection, `frida-server` install, the Bluetooth and listening-port checks, and the Frida spawn/attach/kill lifecycle) were also exercised on an Android 17 device; the mylife capture itself is verified on the row above.
 
 Phone make and model do not matter. What matters is the app's storage layout and the Android and Frida versions.
 
