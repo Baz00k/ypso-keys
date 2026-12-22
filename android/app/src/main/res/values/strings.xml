@@ -102,7 +102,7 @@
     <string name="result_expired_title">This key has expired</string>
     <string name="result_expired_body">The pump will probably not accept it. Connect your pump in %1$s to get a new key, then start over.</string>
     <string name="result_import_title">Import it in AAPS+</string>
-    <string name="result_import_body">In AndroidAPS, open YpsoPump Preferences → Pump connection setup → Import file from ypso-keys, and pick the file from Downloads.</string>
+    <string name="result_import_body">In AndroidAPS, open the YpsoPump screen and pair the pump, or tap Import pump key if it is already paired. Then tap Open pump key file and pick the file from Downloads.</string>
     <string name="result_cleanup_title">Delete the file after the import</string>
     <string name="result_cleanup_body">The file in Downloads contains your pump key in plain text. Anyone who can read it could use the key. AAPS+ does not delete the file after the import, so delete it here once the import worked.</string>
     <string name="result_delete">Delete key file from Downloads</string>

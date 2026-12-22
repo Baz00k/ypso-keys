@@ -81,7 +81,7 @@ class FakeApi:
             "aaps_identity_ok": True,
             "target": "TGT2",
             "remote_path": "/storage/emulated/0/Download/20260101T000000.session.json",
-            "aaps_import": ["Open AAPS and pair the pump.", "Choose Import key."],
+            "aaps_import": ["Open AAPS and pair the pump.", "Tap Import pump key."],
             "remove_after_import": True,
             "frida_installed": False,
             "output": "/home/user/.local/state/ypso-keys/20260101.session.json",
@@ -752,7 +752,7 @@ def test_done_page_shows_fingerprint_and_remove_copy_calls_api(qtbot: Any, fake:
     assert "/home/user/.local/state/ypso-keys/20260101.session.json" in page.saved_label.text()
     step_texts = [label.text() for label in page.steps_widget.findChildren(QLabel)]
     assert any("Open AAPS and pair the pump." in text for text in step_texts)
-    assert any("Choose Import key." in text for text in step_texts)
+    assert any("Tap Import pump key." in text for text in step_texts)
     assert ("transfer", "SRC1", "TGT2", None, fake.frida_default) in fake.calls
     assert page.remove_button.text() == "I've imported it — remove the copy from the phone"
 
