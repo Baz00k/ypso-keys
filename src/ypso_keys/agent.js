@@ -13578,21 +13578,7 @@ std_string_c_str (StdString * self)
 
   // agent/read-preferences.js
   var donorContext = null;
-  frida_java_bridge_default.performNow(() => {
-    const ContextImpl = frida_java_bridge_default.use("android.app.ContextImpl");
-    const origGetAppCtx = ContextImpl.getApplicationContext.overload();
-    origGetAppCtx.implementation = function() {
-      if (donorContext !== null) {
-        return this;
-      }
-      return origGetAppCtx.call(this);
-    };
-    frida_java_bridge_default.use("android.app.Application").attach.overload("android.content.Context").implementation = function(context) {
-      donorContext = frida_java_bridge_default.retain(context);
-      frida_java_bridge_default.classFactory.loader = context.getClassLoader();
-      frida_java_bridge_default.use("java.util.concurrent.CountDownLatch").$new(1).await();
-    };
-  });
+  var autoConfig = null;
   function resolveEnumConstant(enumClass, name) {
     try {
       return enumClass.valueOf(name);
@@ -13666,108 +13652,149 @@ std_string_c_str (StdString * self)
       }
     }
   }
+  function readPreferencesSync(config) {
+    let stage = "context";
+    try {
+      const context = donorContext;
+      if (context === null) {
+        throw new Error("CONTEXT_NOT_READY");
+      }
+      stage = "bluetooth";
+      const adapter = frida_java_bridge_default.use("android.bluetooth.BluetoothAdapter").getDefaultAdapter();
+      if (adapter !== null && adapter.getState() !== 10) {
+        throw new Error("BLUETOOTH_NOT_OFF");
+      }
+      stage = "file";
+      const file = frida_java_bridge_default.use("java.io.File").$new(
+        context.getApplicationInfo().dataDir.value + "/" + config.preferences_path
+      );
+      if (!file.isFile()) {
+        throw new Error("PREFERENCES_MISSING");
+      }
+      const plain = context.getSharedPreferences(config.preferences, 0);
+      for (const name of [
+        "__androidx_security_crypto_encrypted_prefs_key_keyset__",
+        "__androidx_security_crypto_encrypted_prefs_value_keyset__"
+      ]) {
+        if (!plain.contains(name)) {
+          throw new Error("KEYSET_MISSING");
+        }
+      }
+      stage = "keystore";
+      const store = frida_java_bridge_default.use("java.security.KeyStore").getInstance("AndroidKeyStore");
+      store.load(null);
+      if (!store.containsAlias(config.alias)) {
+        throw new Error("MASTER_KEY_MISSING");
+      }
+      stage = "classes";
+      const Prefs = frida_java_bridge_default.use("androidx.security.crypto.EncryptedSharedPreferences");
+      stage = "create";
+      const prefs = createEncryptedPrefs(Prefs, config, context);
+      stage = "read";
+      const result = {};
+      if (config.identity === "camaps-pstore-v1") {
+        if (!prefs.contains(config.fields.shared_key)) {
+          throw new Error("AMBIGUOUS_KEY_RECORD");
+        }
+        for (const [field, name] of Object.entries(config.fields)) {
+          result[field] = readScalar(prefs, name);
+        }
+      } else {
+        const encryptedNames = plain.getAll().keySet().iterator();
+        const prefixes = [];
+        while (encryptedNames.hasNext()) {
+          const encrypted = String(encryptedNames.next());
+          if (encrypted.startsWith("__androidx_security_crypto_")) continue;
+          const name = String(frida_java_bridge_default.cast(prefs, Prefs).decryptKey(encrypted));
+          if (name.endsWith(config.fields.shared_key)) {
+            prefixes.push(name.slice(0, -config.fields.shared_key.length));
+          }
+        }
+        if (prefixes.length !== 1) {
+          throw new Error("AMBIGUOUS_KEY_RECORD");
+        }
+        for (const [field, name] of Object.entries(config.fields)) {
+          result[field] = readScalar(prefs, prefixes[0] + name);
+        }
+      }
+      const info = context.getPackageManager().getPackageInfo(config.package, 0);
+      result.app_version = String(info.versionName.value);
+      if (config.identity === "mylife-db-v1") {
+        stage = "identity";
+        const db = frida_java_bridge_default.use("android.database.sqlite.SQLiteDatabase").openDatabase(
+          context.getApplicationInfo().dataDir.value + "/" + config.identity_config.database_path,
+          null,
+          1
+        );
+        try {
+          const cursor = db.rawQuery(config.identity_config.query, null);
+          try {
+            if (cursor.getCount() !== 1) {
+              throw new Error("AMBIGUOUS_PUMP_RECORD");
+            }
+            cursor.moveToFirst();
+            result.pump_serial = String(cursor.getString(0));
+            result.pump_uuid = String(cursor.getString(1));
+          } finally {
+            cursor.close();
+          }
+        } finally {
+          db.close();
+        }
+      }
+      return result;
+    } catch (error) {
+      const known = /* @__PURE__ */ new Set([
+        "CONTEXT_NOT_READY",
+        "BLUETOOTH_NOT_OFF",
+        "PREFERENCES_MISSING",
+        "KEYSET_MISSING",
+        "MASTER_KEY_MISSING",
+        "AMBIGUOUS_KEY_RECORD",
+        "AMBIGUOUS_PUMP_RECORD"
+      ]);
+      if (error && typeof error.message === "string" && known.has(error.message)) {
+        throw error;
+      }
+      throw new Error("PREFERENCE_READ_FAILED_" + stage);
+    }
+  }
+  frida_java_bridge_default.performNow(() => {
+    const ContextImpl = frida_java_bridge_default.use("android.app.ContextImpl");
+    const origGetAppCtx = ContextImpl.getApplicationContext.overload();
+    origGetAppCtx.implementation = function() {
+      if (donorContext !== null) {
+        return this;
+      }
+      return origGetAppCtx.call(this);
+    };
+    frida_java_bridge_default.use("android.app.Application").attach.overload("android.content.Context").implementation = function(context) {
+      donorContext = frida_java_bridge_default.retain(context);
+      frida_java_bridge_default.classFactory.loader = context.getClassLoader();
+      if (autoConfig !== null) {
+        try {
+          const data = readPreferencesSync(autoConfig);
+          send({ ypso_keys: 1, ok: true, data });
+        } catch (error) {
+          const code2 = error && typeof error.message === "string" ? error.message : "PREFERENCE_READ_FAILED";
+          send({ ypso_keys: 1, ok: false, code: code2 });
+        }
+        console.log("YPSO_KEYS_DONE");
+      }
+      frida_java_bridge_default.use("java.util.concurrent.CountDownLatch").$new(1).await();
+    };
+  });
+  rpc.exports.init = (_stage, parameters) => {
+    if (parameters && typeof parameters === "object" && parameters.ypso_keys_auto === true && parameters.config) {
+      autoConfig = parameters.config;
+    }
+  };
   rpc.exports.read = (config) => new Promise((resolve, reject) => {
     frida_java_bridge_default.performNow(() => {
-      let stage = "context";
       try {
-        const context = donorContext;
-        if (context === null) {
-          reject(new Error("CONTEXT_NOT_READY"));
-          return;
-        }
-        stage = "bluetooth";
-        const adapter = frida_java_bridge_default.use("android.bluetooth.BluetoothAdapter").getDefaultAdapter();
-        if (adapter !== null && adapter.getState() !== 10) {
-          reject(new Error("BLUETOOTH_NOT_OFF"));
-          return;
-        }
-        stage = "file";
-        const file = frida_java_bridge_default.use("java.io.File").$new(
-          context.getApplicationInfo().dataDir.value + "/" + config.preferences_path
-        );
-        if (!file.isFile()) {
-          reject(new Error("PREFERENCES_MISSING"));
-          return;
-        }
-        const plain = context.getSharedPreferences(config.preferences, 0);
-        for (const name of [
-          "__androidx_security_crypto_encrypted_prefs_key_keyset__",
-          "__androidx_security_crypto_encrypted_prefs_value_keyset__"
-        ]) {
-          if (!plain.contains(name)) {
-            reject(new Error("KEYSET_MISSING"));
-            return;
-          }
-        }
-        stage = "keystore";
-        const store = frida_java_bridge_default.use("java.security.KeyStore").getInstance("AndroidKeyStore");
-        store.load(null);
-        if (!store.containsAlias(config.alias)) {
-          reject(new Error("MASTER_KEY_MISSING"));
-          return;
-        }
-        stage = "classes";
-        const Prefs = frida_java_bridge_default.use("androidx.security.crypto.EncryptedSharedPreferences");
-        stage = "create";
-        const prefs = createEncryptedPrefs(Prefs, config, context);
-        stage = "read";
-        const result = {};
-        if (config.identity === "camaps-pstore-v1") {
-          if (!prefs.contains(config.fields.shared_key)) {
-            reject(new Error("AMBIGUOUS_KEY_RECORD"));
-            return;
-          }
-          for (const [field, name] of Object.entries(config.fields)) {
-            result[field] = readScalar(prefs, name);
-          }
-        } else {
-          const encryptedNames = plain.getAll().keySet().iterator();
-          const prefixes = [];
-          while (encryptedNames.hasNext()) {
-            const encrypted = String(encryptedNames.next());
-            if (encrypted.startsWith("__androidx_security_crypto_")) continue;
-            const name = String(frida_java_bridge_default.cast(prefs, Prefs).decryptKey(encrypted));
-            if (name.endsWith(config.fields.shared_key)) {
-              prefixes.push(name.slice(0, -config.fields.shared_key.length));
-            }
-          }
-          if (prefixes.length !== 1) {
-            reject(new Error("AMBIGUOUS_KEY_RECORD"));
-            return;
-          }
-          for (const [field, name] of Object.entries(config.fields)) {
-            result[field] = readScalar(prefs, prefixes[0] + name);
-          }
-        }
-        const info = context.getPackageManager().getPackageInfo(config.package, 0);
-        result.app_version = String(info.versionName.value);
-        if (config.identity === "mylife-db-v1") {
-          stage = "identity";
-          const db = frida_java_bridge_default.use("android.database.sqlite.SQLiteDatabase").openDatabase(
-            context.getApplicationInfo().dataDir.value + "/" + config.identity_config.database_path,
-            null,
-            1
-          );
-          try {
-            const cursor = db.rawQuery(config.identity_config.query, null);
-            try {
-              if (cursor.getCount() !== 1) {
-                reject(new Error("AMBIGUOUS_PUMP_RECORD"));
-                return;
-              }
-              cursor.moveToFirst();
-              result.pump_serial = String(cursor.getString(0));
-              result.pump_uuid = String(cursor.getString(1));
-            } finally {
-              cursor.close();
-            }
-          } finally {
-            db.close();
-          }
-        }
-        resolve(result);
-      } catch (_) {
-        reject(new Error("PREFERENCE_READ_FAILED_" + stage));
+        resolve(readPreferencesSync(config));
+      } catch (error) {
+        reject(error);
       }
     });
   });

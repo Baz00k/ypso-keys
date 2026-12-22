@@ -33,4 +33,16 @@ A session holds the pump's Bluetooth address, the 32-byte shared key, the key da
 
 The destination is the schema-v1 session file itself. The AAPS YpsoPump driver parses that file in its own process, so the tool only has to place a validated copy where Android's document picker can see it. `push-aaps` writes it to the target phone's shared `Download` folder over ADB and verifies the copy. The older preferences XML writer remains for drivers that still read `ypso_ble_state`, and is not the current handoff.
 
+## Data shared with the Android app
+
+The planned Android app reads the same files as this one, so neither keeps its own copy:
+
+- `src/ypso_keys/data/mylife-maui-v1.json`: the built-in mylife source profile, loaded by `profiles.py`.
+- `src/ypso_keys/data/error-codes.json`: every stable error code and which app uses it, plus the detail codes an extraction failure can carry.
+- `shared/fixtures/sessions.json`: synthetic sessions and raw extraction results with the expected outcome of each. The `normalize` cases use the built-in mylife profile; `expected_mac` and `expect_pump` are the pump address the caller asked for.
+
+`tests/test_contract.py` checks the Python code against all three.
+
+## Why Python
+
 The tool is written in Python because Frida's maintained bindings are Python. A Rust version would still need Frida, plus an extra binding and packaging layer.

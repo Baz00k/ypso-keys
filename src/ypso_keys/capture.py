@@ -241,6 +241,36 @@ STAGES = (
     "cleaning_up",
 )
 
+# Worker failure codes that may appear in a ``capture_failed`` message. Anything else is
+# reported as "unknown". Keep in step with ``data/error-codes.json``.
+EXTRACTION_DETAIL_CODES = frozenset(
+    {
+        "CONTEXT_NOT_READY",
+        "BLUETOOTH_NOT_OFF",
+        "PREFERENCES_MISSING",
+        "KEYSET_MISSING",
+        "MASTER_KEY_MISSING",
+        "PREFERENCE_READ_FAILED",
+        "PREFERENCE_READ_FAILED_context",
+        "PREFERENCE_READ_FAILED_bluetooth",
+        "PREFERENCE_READ_FAILED_file",
+        "PREFERENCE_READ_FAILED_keystore",
+        "PREFERENCE_READ_FAILED_classes",
+        "PREFERENCE_READ_FAILED_create",
+        "PREFERENCE_READ_FAILED_read",
+        "PREFERENCE_READ_FAILED_identity",
+        "AMBIGUOUS_KEY_RECORD",
+        "AMBIGUOUS_PUMP_RECORD",
+        "ServerNotRunningError",
+        "ProcessNotFoundError",
+        "NotSupportedError",
+        "TransportError",
+        "PermissionDeniedError",
+        "RPCException",
+        "AttributeError",
+    }
+)
+
 
 def worker_command() -> list[str]:
     """How to start the isolated Frida worker.
@@ -376,38 +406,8 @@ def capture(
                     "capture_protocol", "Worker exit status disagrees with its response."
                 )
             if result.returncode:
-                known = {
-                    "CONTEXT_NOT_READY",
-                    "BLUETOOTH_NOT_OFF",
-                    "PREFERENCES_MISSING",
-                    "KEYSET_MISSING",
-                    "MASTER_KEY_MISSING",
-                    "PREFERENCE_READ_FAILED",
-                    "AMBIGUOUS_KEY_RECORD",
-                    "AMBIGUOUS_PUMP_RECORD",
-                    "ServerNotRunningError",
-                    "ProcessNotFoundError",
-                    "NotSupportedError",
-                    "TransportError",
-                    "PermissionDeniedError",
-                    "RPCException",
-                    "AttributeError",
-                }
                 code = response.get("code")
-                known.update(
-                    "PREFERENCE_READ_FAILED_" + stage
-                    for stage in (
-                        "context",
-                        "bluetooth",
-                        "file",
-                        "keystore",
-                        "classes",
-                        "create",
-                        "read",
-                        "identity",
-                    )
-                )
-                suffix = code if code in known else "unknown"
+                suffix = code if code in EXTRACTION_DETAIL_CODES else "unknown"
                 raise ToolError(
                     "capture_failed",
                     "Cannot read source preferences ("

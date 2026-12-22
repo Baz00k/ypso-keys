@@ -1,30 +1,18 @@
 from __future__ import annotations
 
+import copy
 import json
 import re
+from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
 from .errors import ToolError
 
-MYLIFE = {
-    "id": "mylife-maui-v1",
-    "package": "net.sinovo.mylife.app",
-    "preferences": "net.sinovo.mylife.app.microsoft.maui.essentials.preferences",
-    "preferences_path": "shared_prefs/net.sinovo.mylife.app.microsoft.maui.essentials.preferences.xml",
-    "alias": "net.sinovo.mylife.app.microsoft.maui.essentials.preferences",
-    "identity": "mylife-db-v1",
-    "identity_config": {
-        "database_path": "files/mylifeHealthData.db",
-        "query": "SELECT d.SerialNumber, m.UUID FROM \"PATIENT.DEVICE\" d JOIN DEVICE_NAME_MAPPING m ON m.DeviceId=d.DeviceId WHERE d.Active=1 AND m.Name LIKE 'YpsoPump_%'",
-    },
-    "encoding": "hex",
-    "fields": {
-        "shared_key": "sharedKey",
-        "created_at": "sharedKeyDate",
-        "reboot_counter": "rebootCounter",
-    },
-}
+# Shared with the Android app, so the built-in profile lives in data rather than code.
+MYLIFE: dict[str, Any] = json.loads(
+    files("ypso_keys").joinpath("data/mylife-maui-v1.json").read_text(encoding="utf-8")
+)
 
 CAMAPS_PREFERENCES = "*.pstore"
 CAMAPS_PREFERENCES_PATH = "shared_prefs/*.pstore.xml"
@@ -78,7 +66,7 @@ def is_camaps_profile(config: dict[str, Any]) -> bool:
 
 
 def _copy(value: dict[str, Any]) -> dict[str, Any]:
-    return json.loads(json.dumps(value))  # type: ignore[no-any-return]
+    return copy.deepcopy(value)
 
 
 def _lookup_builtin(name: str) -> dict[str, Any] | None:

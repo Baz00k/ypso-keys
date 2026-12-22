@@ -1,0 +1,18 @@
+{
+  "id": "mylife-maui-v1",
+  "package": "net.sinovo.mylife.app",
+  "preferences": "net.sinovo.mylife.app.microsoft.maui.essentials.preferences",
+  "preferences_path": "shared_prefs/net.sinovo.mylife.app.microsoft.maui.essentials.preferences.xml",
+  "alias": "net.sinovo.mylife.app.microsoft.maui.essentials.preferences",
+  "identity": "mylife-db-v1",
+  "identity_config": {
+    "database_path": "files/mylifeHealthData.db",
+    "query": "SELECT d.SerialNumber, m.UUID FROM \"PATIENT.DEVICE\" d JOIN DEVICE_NAME_MAPPING m ON m.DeviceId=d.DeviceId WHERE d.Active=1 AND m.Name LIKE 'YpsoPump_%'"
+  },
+  "encoding": "hex",
+  "fields": {
+    "shared_key": "sharedKey",
+    "created_at": "sharedKeyDate",
+    "reboot_counter": "rebootCounter"
+  }
+}

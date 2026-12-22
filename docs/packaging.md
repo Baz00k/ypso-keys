@@ -58,9 +58,10 @@ to `None` even when the parent passed pipes. In that case `worker.main()` falls 
 the raw inherited descriptors 0 and 1 (`os.fdopen(..., closefd=False)`) and uses the
 same one-line JSON protocol.
 
-`agent.js` (read with `importlib.resources`) and the package metadata are bundled as
-package data; frida's native extension is included. The built-in source profile is
-Python code, and user-supplied profiles stay external files.
+`agent.js`, `data/` (the built-in source profile and the shared error codes) and the
+package metadata are bundled as package data; frida's native extension is included.
+`agent.js` and the built-in profile are read with `importlib.resources`. User-supplied
+profiles stay external files.
 
 ## adb is not bundled
 

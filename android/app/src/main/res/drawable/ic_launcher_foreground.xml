@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A shield with a key cut out of it. As one shape it also works as the monochrome icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M54,29L75,36.5V53C75,66 66,75.5 54,80C42,75.5 33,66 33,53V36.5Z
+            M52,52.708A7,7 0 1,1 56,52.708V59H61V62.5H56V65H60V68.5H52Z
+            M51.2,45A2.8,2.8 0 1,0 56.8,45A2.8,2.8 0 1,0 51.2,45Z" />
+</vector>

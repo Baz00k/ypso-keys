@@ -2,8 +2,8 @@ name: package
 
 # Releases are driven by GitHub Releases, not by pushing tags: create a release in
 # the GitHub UI (choosing or creating its tag there) and publish it. That builds the
-# desktop app on every OS and attaches end-user archives plus SHA256SUMS.txt to the
-# release. Pushing a tag on its own does nothing here.
+# desktop app on every OS and the Android APK, and attaches end-user archives plus
+# SHA256SUMS.txt to the release. Pushing a tag on its own does nothing here.
 # workflow_dispatch runs the same builds as a test and only uploads workflow artifacts.
 on:
   release:
@@ -211,10 +211,128 @@ jobs:
           # The archives are already compressed.
           compression-level: 0
 
+  build-android:
+    name: build (android)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Determine version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          project_version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          if [ "$EVENT_NAME" = "release" ]; then
+            # Same guard as the desktop build: the tag must match pyproject.toml.
+            if [ "${RELEASE_TAG#v}" != "$project_version" ]; then
+              echo "::error::Release tag '$RELEASE_TAG' does not match pyproject.toml version '$project_version'. Bump the version or fix the tag."
+              exit 1
+            fi
+            version=$RELEASE_TAG
+          else
+            version="${project_version}-dev.${RUN_NUMBER}-${SHA:0:7}"
+          fi
+          # Keep the label safe for file names.
+          version=$(printf '%s' "$version" | tr -c 'A-Za-z0-9._-' '-')
+          echo "asset_base=ypso-keys-$version-android-arm64" >> "$GITHUB_OUTPUT"
+          echo "Packaging version: $version"
+      # Releases must be signed. Test builds fall back to an unsigned APK.
+      - name: Prepare release signing
+        id: signing
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            if [ "$EVENT_NAME" = "release" ]; then
+              echo "::error::Repository secret ANDROID_KEYSTORE_BASE64 is not set. A release needs a signed APK; see android/README.md."
+              exit 1
+            fi
+            echo "::warning::ANDROID_KEYSTORE_BASE64 is not set. Building an unsigned APK, which Android will not install."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          for name in ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::ANDROID_KEYSTORE_BASE64 is set but repository secret $name is not."
+              exit 1
+            fi
+          done
+          keystore="$RUNNER_TEMP/release.keystore"
+          install -m 600 /dev/null "$keystore"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+          echo "keystore=$keystore" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+      - run: chmod +x android/gradlew
+      # The configuration cache would write the signing passwords to disk.
+      - name: Build signed release APK
+        if: steps.signing.outputs.signed == 'true'
+        working-directory: android
+        env:
+          YPSO_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore }}
+          YPSO_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          YPSO_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          YPSO_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --no-configuration-cache
+      - name: Build unsigned release APK
+        if: steps.signing.outputs.signed != 'true'
+        working-directory: android
+        run: ./gradlew assembleRelease
+      - name: Remove keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"
+      - name: Package APK
+        env:
+          ASSET_BASE: ${{ steps.version.outputs.asset_base }}
+          SIGNED: ${{ steps.signing.outputs.signed }}
+        run: |
+          set -euo pipefail
+          outputs=android/app/build/outputs/apk/release
+          # Gradle names the file by whether it was signed, so a signed build that
+          # came out unsigned fails here.
+          if [ "$SIGNED" = "true" ]; then
+            source="$outputs/app-release.apk"
+            apk="release/$ASSET_BASE.apk"
+          else
+            source="$outputs/app-release-unsigned.apk"
+            apk="release/$ASSET_BASE-unsigned.apk"
+          fi
+          if [ ! -s "$source" ]; then
+            echo "::error::$source is missing or empty"
+            exit 1
+          fi
+          mkdir -p release
+          cp "$source" "$apk"
+          test -s "$apk"
+          ls -l release
+      - name: Upload packaged APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: package-android-arm64
+          path: release/
+          if-no-files-found: error
+          # APKs are already compressed.
+          compression-level: 0
+
   publish:
     name: publish to release
     if: github.event_name == 'release'
-    needs: build
+    needs: [build, build-android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -230,7 +348,8 @@ jobs:
         run: |
           set -euo pipefail
           ls -l
-          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 3
+          # Three desktop archives and one Android APK.
+          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 4
           sha256sum -- * > SHA256SUMS.txt
           cat SHA256SUMS.txt
       - name: Upload assets to the release

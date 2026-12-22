@@ -15,7 +15,7 @@ RELEASE_API = "https://api.github.com/repos/frida/frida/releases/tags/{version}"
 SHA256 = re.compile(r"sha256:([0-9a-f]{64})")
 
 
-def digests(version: str) -> dict[str, str]:
+def digests(version: str, binary: str = "frida-server") -> dict[str, str]:
     request = urllib.request.Request(
         RELEASE_API.format(version=version),
         headers={
@@ -35,7 +35,7 @@ def digests(version: str) -> dict[str, str]:
         name = asset.get("name")
         digest = asset.get("digest")
         for target_arch in ARCHES:
-            if name == f"frida-server-{version}-android-{target_arch}.xz":
+            if name == f"{binary}-{version}-android-{target_arch}.xz":
                 match = SHA256.fullmatch(digest) if isinstance(digest, str) else None
                 if match is None:
                     raise ValueError(f"asset {name} has no sha256 digest")
@@ -47,12 +47,17 @@ def digests(version: str) -> dict[str, str]:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 2 or not re.fullmatch(r"[0-9A-Za-z.+_-]+", argv[1]):
-        print("usage: scripts/frida_digests.py VERSION", file=sys.stderr)
+    binary = "frida-server"
+    args = argv[1:]
+    if args and args[0] == "--inject":
+        binary = "frida-inject"
+        args = args[1:]
+    if len(args) != 1 or not re.fullmatch(r"[0-9A-Za-z.+_-]+", args[0]):
+        print("usage: scripts/frida_digests.py [--inject] VERSION", file=sys.stderr)
         return 2
-    version = argv[1]
+    version = args[0]
     try:
-        values = digests(version)
+        values = digests(version, binary=binary)
     except (
         urllib.error.URLError,
         http.client.HTTPException,

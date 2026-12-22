@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Error and stage names follow `error_<wire code>` and `stage_<enum name>`; a unit test checks
+     them. Keep the tone calm and plain: no "please", no exclamation marks, no key or command
+     output. Matches src/ypso_keys/messages.py, reworded for a single phone. -->
+<resources>
+    <string name="app_name">Ypso Keys</string>
+
+    <!-- Wizard frame -->
+    <string name="step_indicator">Step %1$d of %2$d</string>
+    <string name="action_back">Back</string>
+    <string name="action_continue">Continue</string>
+    <string name="action_check_again">Check again</string>
+    <string name="action_open_aaps">Open AAPS+</string>
+    <string name="action_open_mylife">Open mylife App</string>
+    <string name="action_open_downloads">Open Downloads</string>
+    <string name="open_app_failed">The app could not be opened. Open it from your home screen.</string>
+    <string name="open_downloads_failed">Downloads could not be opened. Open it from your phone\'s file app.</string>
+    <string name="error_title">Something needs attention</string>
+    <string name="error_detail_code">Code: %1$s</string>
+    <string name="cancelled_title">Reading stopped</string>
+
+    <!-- Step 1: check this phone -->
+    <string name="preflight_title">Check this phone</string>
+    <string name="preflight_intro">This app reads your YpsoPump key from the mylife App on this phone and saves it as a file for AAPS+. First, it checks that everything it needs is in place.</string>
+    <string name="preflight_checking">Checking this phone</string>
+    <string name="preflight_checks_title">Phone checks</string>
+    <string name="check_passed">Passed</string>
+    <string name="check_failed">Needs attention</string>
+    <string name="check_optional">Optional</string>
+    <string name="check_arm64">ARM64 processor</string>
+    <string name="check_arm64_help">This app only works on phones with a 64-bit ARM processor.</string>
+    <string name="check_main_user">Main Android user</string>
+    <string name="check_main_user_help">Switch the phone to the main Android user, then check again.</string>
+    <string name="check_elevated_access">Elevated system access</string>
+    <string name="check_elevated_access_help">Open Magisk, KernelSU or APatch, allow root access for Ypso Keys, then check again.</string>
+    <string name="check_helper">Extraction helper verified</string>
+    <string name="check_helper_help">The part of this app that reads the key is missing or damaged. Install Ypso Keys again from its official download.</string>
+    <string name="check_mylife">mylife App installed</string>
+    <string name="check_mylife_help">Install the mylife App, sign in and connect your pump, then check again.</string>
+    <string name="check_aaps">AndroidAPS installed</string>
+    <string name="check_aaps_help">Not found on this phone. You can still read the key and import it once AAPS+ is installed.</string>
+
+    <!-- Recovery -->
+    <string name="recovery_title">An earlier reading was interrupted</string>
+    <string name="recovery_body">Bluetooth may still be off and the mylife App may be paused. Restore the phone before reading the key. This does not change your pump or your mylife data.</string>
+    <string name="recovery_action">Restore phone state</string>
+    <string name="recovery_running">Restoring the phone</string>
+    <string name="recovery_done_title">Phone restored</string>
+    <string name="recovery_done_bluetooth_restored">The mylife App was closed and Bluetooth was put back the way it was.</string>
+    <string name="recovery_done_check_bluetooth">The cleanup finished. Check that Bluetooth is set the way you want it before you go on.</string>
+    <string name="recovery_not_needed">There was nothing left to restore.</string>
+
+    <!-- Step 2: prepare pump and apps -->
+    <string name="prepare_title">Prepare your pump and apps</string>
+    <string name="prepare_intro">Only one app can be connected to the pump at a time. Do both steps right before you read the key.</string>
+    <string name="prepare_aaps_title">1. Pause AndroidAPS</string>
+    <string name="prepare_aaps_body">Disconnect or pause YpsoPump in AAPS+ so it does not compete for Bluetooth.</string>
+    <string name="prepare_aaps_missing">AndroidAPS was not found on this phone. If you use it on another phone, pause it there.</string>
+    <string name="prepare_mylife_title">2. Connect your pump in the mylife App</string>
+    <string name="prepare_mylife_body">Make sure the phone has internet access. Open the mylife App and let it connect to your YpsoPump, so that it stores a fresh key.</string>
+    <string name="prepare_mylife_note">Reading the key works offline, but it does not renew a key that is past its 28 days. Only the mylife App can get a new one.</string>
+    <string name="prepare_confirm">I paused AAPS and connected my pump in the mylife App</string>
+    <string name="prepare_advanced">Advanced</string>
+    <string name="prepare_advanced_expanded">Expanded</string>
+    <string name="prepare_advanced_collapsed">Collapsed</string>
+    <string name="prepare_expected_mac_label">Expected pump Bluetooth address</string>
+    <string name="prepare_expected_mac_help">Optional. Leave empty to accept the pump stored in the mylife App. Example: EC:2A:F0:01:E2:40</string>
+    <string name="prepare_extract">Extract key</string>
+
+    <!-- Step 3: reading -->
+    <string name="extracting_title">Reading the key</string>
+    <string name="extracting_starting">Getting ready</string>
+    <string name="extracting_cancelling">Stopping and putting the phone back to normal</string>
+    <string name="extracting_bluetooth_note">Bluetooth turns off briefly and comes back on by itself. Keep the phone unlocked and stay in this app until it finishes.</string>
+    <string name="extracting_cancel">Cancel</string>
+
+    <!-- Step 4: result -->
+    <string name="result_title">Import the key and delete the file</string>
+    <string name="result_summary_title">The key was saved</string>
+    <string name="result_pump_serial">Pump serial</string>
+    <string name="result_pump_mac">Pump Bluetooth address</string>
+    <string name="result_fingerprint">Key fingerprint</string>
+    <string name="result_created">Created</string>
+    <string name="result_expires">Valid until</string>
+    <string name="result_file">File in Downloads</string>
+    <string name="result_expired_title">This key has expired</string>
+    <string name="result_expired_body">The pump will probably not accept it. Connect your pump in the mylife App to get a new key, then start over.</string>
+    <string name="result_import_title">Import it in AAPS+</string>
+    <string name="result_import_body">In AndroidAPS, open YpsoPump Preferences → Pump connection setup → Import file from ypso-keys, and pick the file from Downloads.</string>
+    <string name="result_cleanup_title">Delete the file after the import</string>
+    <string name="result_cleanup_body">The file in Downloads contains your pump key in plain text. Anyone who can read it could use the key. AAPS+ does not delete the file after the import, so delete it here once the import worked.</string>
+    <string name="result_delete">Delete key file from Downloads</string>
+    <string name="result_deleting">Deleting the key file</string>
+    <string name="result_deleted_title">Key file deleted</string>
+    <string name="result_deleted_body">The key file is no longer in Downloads.</string>
+    <string name="result_start_over">Start over</string>
+    <string name="start_over_reminder_title">The key file is still in Downloads</string>
+    <string name="start_over_reminder_body">After you start over, this app can no longer delete the file for you. You would have to delete %1$s from Downloads yourself.</string>
+    <string name="start_over_reminder_keep">Go back</string>
+    <string name="start_over_reminder_confirm">Start over anyway</string>
+
+    <!-- Progress stages -->
+    <string name="stage_waiting_for_root">Waiting for root access. If the phone shows a root prompt, tap Allow</string>
+    <string name="stage_checking_source">Checking this phone and the mylife App</string>
+    <string name="stage_stopping_app">Closing the mylife App</string>
+    <string name="stage_bluetooth_off">Turning Bluetooth off</string>
+    <string name="stage_starting_helper">Starting the extraction helper</string>
+    <string name="stage_reading_key">Reading the key from the mylife App</string>
+    <string name="stage_cleaning_up">Putting the phone back to normal</string>
+    <string name="stage_saving_session">Saving the key file to Downloads</string>
+
+    <!-- Errors -->
+    <string name="error_aaps_identity_mismatch">The pump serial and Bluetooth address stored in the mylife App do not belong together, so AAPS would reject this key. No file was saved. Connect your pump in the mylife App and try again.</string>
+    <string name="error_android_user">The phone is using a different Android user profile. Switch the phone to the main Android user and try again.</string>
+    <string name="error_app_data_dir">Could not find the mylife App\'s private data folder. Check that the mylife App is installed for the main Android user and that root access works.</string>
+    <string name="error_app_missing">The mylife App is not installed for the main Android user. Install it, sign in, and try again.</string>
+    <string name="error_app_not_stopped">The mylife App could not be closed. Close it yourself from the recent apps screen and try again.</string>
+    <string name="error_bluetooth_state">Could not read or change Bluetooth. Check that Bluetooth works in the phone\'s settings, turn it off and on yourself if needed, and try again.</string>
+    <string name="error_cancelled">Stopped. The phone was put back the way it was.</string>
+    <string name="error_capture_failed">Could not read the key from the mylife App. Keep the phone unlocked, check that the mylife App is set up with your pump, and try again.</string>
+    <string name="error_capture_protocol">The extraction helper sent an unexpected response. Update Ypso Keys and try again.</string>
+    <string name="error_capture_timeout">Reading the key from the mylife App took too long. Keep the phone unlocked and the screen on, then try again.</string>
+    <string name="error_cleanup_failed">Some cleanup steps did not finish. Use Restore phone state if it is shown, then check that Bluetooth is back the way it was.</string>
+    <string name="error_command_failed">A step on the phone did not work. Check that root access is still allowed for Ypso Keys, then try again.</string>
+    <string name="error_downloads_delete_failed">Could not delete the key file. Try again, or delete it yourself from Downloads.</string>
+    <string name="error_downloads_write_failed">Could not save the key file to Downloads. Check that the phone has free storage, then try again.</string>
+    <string name="error_file_read">A required file could not be read. Restart Ypso Keys and try again.</string>
+    <string name="error_file_too_large">A file is larger than this app allows. Update Ypso Keys and try again.</string>
+    <string name="error_file_write">Could not save a file on this phone. Check that the phone has free storage, then try again.</string>
+    <string name="error_frida_digest_unknown">This version of the extraction helper is not recognised, so it was not used. Install Ypso Keys again from its official download.</string>
+    <string name="error_frida_download_corrupt">The extraction helper is damaged or did not pass its safety check. Install Ypso Keys again from its official download.</string>
+    <string name="error_frida_download_failed">The extraction helper is not available. Install Ypso Keys again from its official download.</string>
+    <string name="error_frida_install_verification">Could not confirm that the extraction helper is safe to use. Check that root access works and that the phone has free storage, then try again.</string>
+    <string name="error_frida_version">The extraction helper does not match this version of Ypso Keys. Install Ypso Keys again from its official download.</string>
+    <string name="error_helper_binary_missing">The part of this app that reads the key is missing. Install Ypso Keys again from its official download.</string>
+    <string name="error_identity_required">The pump serial number and Bluetooth address are needed but were not found. Connect your pump in the mylife App and try again.</string>
+    <string name="error_interrupted">The reading stopped before it finished. Go back to the phone check, restore the phone state if offered, and try again.</string>
+    <string name="error_invalid_date">The key has an invalid date. Check the phone\'s date and time, connect your pump in the mylife App, and try again.</string>
+    <string name="error_invalid_identity">The pump Bluetooth address is not in the expected format. Check the pump address and try again.</string>
+    <string name="error_invalid_key">The mylife App does not hold a valid key. Check that it is signed in and connected to the right pump, then try again.</string>
+    <string name="error_invalid_profile">The settings for reading the mylife App are damaged. Install Ypso Keys again from its official download.</string>
+    <string name="error_invalid_recovery">The saved recovery information is damaged and has been kept. Restart the phone and check that Bluetooth is on. Then clear the storage of Ypso Keys in the phone\'s app settings and try again.</string>
+    <string name="error_invalid_session">The key details are not in the expected format, so no file was saved. Connect your pump in the mylife App and try again.</string>
+    <string name="error_invalid_source">The key stored by the mylife App is missing details or has an unexpected format. Check that the mylife App is connected to your pump, then try again.</string>
+    <string name="error_output_exists">A file with that name already exists in Downloads. Delete the old file and try again.</string>
+    <string name="error_preference_digest">Could not check the mylife App\'s stored data. Check that root access works and that the mylife App is set up, then try again.</string>
+    <string name="error_preferences_changed">The mylife App\'s stored data changed while it was being read, so no file was saved. Close the mylife App and try again.</string>
+    <string name="error_pump_mismatch">The pump found in the mylife App does not match the pump address you entered. Check the address and try again.</string>
+    <string name="error_recovery_required">An earlier reading did not finish cleanly. Restore the phone state first, then try again.</string>
+    <string name="error_remove_failed">Could not delete the key file. Delete it yourself from Downloads.</string>
+    <string name="error_root_required">Root access is needed to read the key. Allow it for Ypso Keys in your root app, then try again.</string>
+    <string name="error_server_identity">Another extraction helper that this app did not start is already running, so it was left alone. Restart the phone and try again.</string>
+    <string name="error_server_stop">The extraction helper did not stop. Restart the phone, open Ypso Keys again, and restore the phone state if offered.</string>
+    <string name="error_timeout">The phone did not respond in time. Keep the phone unlocked and try again.</string>
+    <string name="error_transfer_verification">The saved file did not match the original, so it was not kept. Check that the phone has free storage, then try again.</string>
+    <string name="error_unexpected">Something went wrong unexpectedly. Go back to the phone check, restore the phone state if offered, and try again.</string>
+    <string name="error_unknown">Something went wrong that this app does not recognise. Go back to the phone check and try again.</string>
+    <string name="error_unsupported_abi">This phone\'s processor type is not supported. Ypso Keys needs a phone with a 64-bit ARM processor.</string>
+</resources>
