@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -28,6 +30,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,6 +58,7 @@ import io.github.ypsokeys.android.domain.ErrorCode
 import io.github.ypsokeys.android.domain.PreflightStatus
 import io.github.ypsokeys.android.domain.RecoveryResult
 import io.github.ypsokeys.android.domain.SessionSummary
+import io.github.ypsokeys.android.domain.SourceProfile
 import io.github.ypsokeys.android.ui.theme.statusColors
 import java.time.Instant
 import java.time.ZoneId
@@ -62,12 +66,28 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 @Composable
+private fun sourceAppDisplayName(
+    profile: SourceProfile?,
+    installedProfileIds: Set<String> = emptySet(),
+): String {
+    if (profile == null) return stringResource(R.string.source_app_generic)
+    if (profile.isCamAps && profile.id !in installedProfileIds) {
+        return stringResource(R.string.source_camaps_generic)
+    }
+    return stringResource(ErrorMessages.profileNameRes(profile.id))
+}
+
+@Composable
 internal fun PreflightStep(
     state: WizardUiState,
+    onSelectProfile: (String) -> Unit,
     onCheckAgain: () -> Unit,
     onRecover: () -> Unit,
     onContinue: () -> Unit,
 ) {
+    val installedIds = state.preflight?.installedProfileIds.orEmpty()
+    val sourceName = sourceAppDisplayName(state.selectedProfile, installedIds)
+
     StepHeading(R.string.preflight_title)
     BodyText(R.string.preflight_intro)
     // The recovery card already says what this error says.
@@ -86,16 +106,90 @@ internal fun PreflightStep(
         }
     }
     if (!state.isBusy) state.recoveryResult?.let { RecoveryResultCard(it) }
+
+    val options = state.sourceOptions
+    if (options.isNotEmpty()) {
+        SourceAppCard(
+            options = options,
+            selectedProfileId = state.selectedProfile?.id,
+            enabled = !state.isBusy,
+            hasPreflight = state.preflight != null,
+            onSelectProfile = onSelectProfile,
+        )
+    }
+
     WizardCard(title = stringResource(R.string.preflight_checks_title)) {
         if (state.isBusy) {
             val fallback =
                 if (state.isRecovering) R.string.recovery_running else R.string.preflight_checking
             ProgressRow(stringResource(state.stage?.let(ErrorMessages::stageRes) ?: fallback))
         }
-        state.preflight?.let { PreflightChecks(it) }
+        state.preflight?.let { PreflightChecks(it, state.selectedProfile, sourceName) }
         SecondaryButton(R.string.action_check_again, onCheckAgain, enabled = !state.isBusy)
     }
     PrimaryButton(R.string.action_continue, onContinue, enabled = state.canContinue)
+}
+
+@Composable
+private fun SourceAppCard(
+    options: List<SourceAppOption>,
+    selectedProfileId: String?,
+    enabled: Boolean,
+    hasPreflight: Boolean,
+    onSelectProfile: (String) -> Unit,
+) {
+    WizardCard(title = stringResource(R.string.preflight_source_title)) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+        ) {
+            for (option in options) {
+                val selected = option.profile.id == selectedProfileId
+                val label = if (option.isGenericCamApsPlaceholder) {
+                    stringResource(R.string.source_camaps_generic)
+                } else {
+                    stringResource(ErrorMessages.profileNameRes(option.profile.id))
+                }
+                val statusLabel = when {
+                    !hasPreflight -> null
+                    option.installed -> stringResource(R.string.source_status_installed)
+                    else -> stringResource(R.string.source_status_not_installed)
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectable(
+                            selected = selected,
+                            enabled = enabled,
+                            role = Role.RadioButton,
+                            onClick = { onSelectProfile(option.profile.id) },
+                        )
+                        .heightIn(min = 48.dp)
+                        .padding(vertical = 4.dp),
+                ) {
+                    RadioButton(selected = selected, onClick = null, enabled = enabled)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(label, style = MaterialTheme.typography.bodyLarge)
+                        if (statusLabel != null) {
+                            Text(
+                                statusLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (option.installed) {
+                                    MaterialTheme.statusColors.success
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -119,20 +213,45 @@ private fun RecoveryResultCard(result: RecoveryResult) {
 }
 
 @Composable
-private fun PreflightChecks(status: PreflightStatus) {
-    CheckRow(status.isArm64, R.string.check_arm64, R.string.check_arm64_help)
-    CheckRow(status.isMainUser, R.string.check_main_user, R.string.check_main_user_help)
+private fun PreflightChecks(
+    status: PreflightStatus,
+    selectedProfile: SourceProfile?,
+    sourceName: String,
+) {
+    CheckRow(
+        status.isArm64,
+        stringResource(R.string.check_arm64),
+        stringResource(R.string.check_arm64_help),
+    )
+    CheckRow(
+        status.isMainUser,
+        stringResource(R.string.check_main_user),
+        stringResource(R.string.check_main_user_help),
+    )
     CheckRow(
         status.hasElevatedAccess,
-        R.string.check_elevated_access,
-        R.string.check_elevated_access_help,
+        stringResource(R.string.check_elevated_access),
+        stringResource(R.string.check_elevated_access_help),
     )
-    CheckRow(status.helperReady, R.string.check_helper, R.string.check_helper_help)
-    CheckRow(status.mylifeInstalled, R.string.check_mylife, R.string.check_mylife_help)
+    CheckRow(
+        status.helperReady,
+        stringResource(R.string.check_helper),
+        stringResource(R.string.check_helper_help),
+    )
+    val sourceHelp = if (selectedProfile?.isCamAps == true) {
+        stringResource(R.string.check_source_camaps_help)
+    } else {
+        stringResource(R.string.check_source_mylife_help)
+    }
+    CheckRow(
+        status.sourceAppInstalled,
+        stringResource(R.string.check_source_installed, sourceName),
+        sourceHelp,
+    )
     CheckRow(
         status.aapsInstalled,
-        R.string.check_aaps,
-        R.string.check_aaps_help,
+        stringResource(R.string.check_aaps),
+        stringResource(R.string.check_aaps_help),
         optional = true,
     )
 }
@@ -141,8 +260,8 @@ private fun PreflightChecks(status: PreflightStatus) {
 @Composable
 private fun CheckRow(
     passed: Boolean,
-    @StringRes label: Int,
-    @StringRes help: Int,
+    label: String,
+    help: String,
     optional: Boolean = false,
 ) {
     Row(
@@ -169,7 +288,7 @@ private fun CheckRow(
             )
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
+            Text(label, style = MaterialTheme.typography.bodyLarge)
             if (optional) {
                 Text(
                     stringResource(R.string.check_optional),
@@ -179,7 +298,7 @@ private fun CheckRow(
             }
             if (!passed) {
                 Text(
-                    stringResource(help),
+                    help,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -192,13 +311,17 @@ private fun CheckRow(
 internal fun PrepareStep(
     state: WizardUiState,
     onOpenAaps: () -> Unit,
-    onOpenMylife: () -> Unit,
+    onOpenSourceApp: () -> Unit,
     onConfirmedChange: (Boolean) -> Unit,
     onExpectedMacChange: (String) -> Unit,
     onBack: () -> Unit,
     onExtract: () -> Unit,
 ) {
+    val installedIds = state.preflight?.installedProfileIds.orEmpty()
+    val sourceName = sourceAppDisplayName(state.selectedProfile, installedIds)
+    val isCamAps = state.selectedProfile?.isCamAps == true
     val macError = state.error?.code == ErrorCode.INVALID_IDENTITY && state.expectedMac.isNotBlank()
+
     StepHeading(R.string.prepare_title)
     if (!macError) state.error?.let { ErrorCard(it) }
     BodyText(R.string.prepare_intro)
@@ -210,16 +333,25 @@ internal fun PrepareStep(
             BodyText(R.string.prepare_aaps_missing)
         }
     }
-    WizardCard(title = stringResource(R.string.prepare_mylife_title)) {
-        BodyText(R.string.prepare_mylife_body)
-        SecondaryButton(R.string.action_open_mylife, onOpenMylife)
+    WizardCard(title = stringResource(R.string.prepare_source_title, sourceName)) {
+        BodyText(stringResource(R.string.prepare_source_body, sourceName))
+        SecondaryButton(
+            text = stringResource(R.string.action_open_source, sourceName),
+            onClick = onOpenSourceApp,
+        )
         Text(
-            stringResource(R.string.prepare_mylife_note),
+            stringResource(R.string.prepare_source_note, sourceName),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    AdvancedSection(state.expectedMac, macError, onExpectedMacChange)
+    AdvancedSection(
+        expectedMac = state.expectedMac,
+        isError = macError,
+        isCamAps = isCamAps,
+        sourceName = sourceName,
+        onChange = onExpectedMacChange,
+    )
     Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -234,14 +366,23 @@ internal fun PrepareStep(
             .padding(vertical = 8.dp),
     ) {
         Checkbox(checked = state.prepareConfirmed, onCheckedChange = null)
-        Text(stringResource(R.string.prepare_confirm), style = MaterialTheme.typography.bodyLarge)
+        Text(
+            stringResource(R.string.prepare_confirm, sourceName),
+            style = MaterialTheme.typography.bodyLarge,
+        )
     }
     PrimaryButton(R.string.prepare_extract, onExtract, enabled = state.canExtract)
     SecondaryButton(R.string.action_back, onBack, enabled = !state.isBusy)
 }
 
 @Composable
-private fun AdvancedSection(expectedMac: String, isError: Boolean, onChange: (String) -> Unit) {
+private fun AdvancedSection(
+    expectedMac: String,
+    isError: Boolean,
+    isCamAps: Boolean,
+    sourceName: String,
+    onChange: (String) -> Unit,
+) {
     var opened by rememberSaveable { mutableStateOf(expectedMac.isNotEmpty()) }
     val expanded = opened || isError
     val description = stringResource(
@@ -273,13 +414,11 @@ private fun AdvancedSection(expectedMac: String, isError: Boolean, onChange: (St
                 label = { Text(stringResource(R.string.prepare_expected_mac_label)) },
                 supportingText = {
                     Text(
-                        stringResource(
-                            if (isError) {
-                                ErrorMessages.messageRes(ErrorCode.INVALID_IDENTITY)
-                            } else {
-                                R.string.prepare_expected_mac_help
-                            },
-                        ),
+                        when {
+                            isError -> stringResource(ErrorMessages.messageRes(ErrorCode.INVALID_IDENTITY))
+                            isCamAps -> stringResource(R.string.prepare_expected_mac_help_camaps, sourceName)
+                            else -> stringResource(R.string.prepare_expected_mac_help, sourceName)
+                        },
                     )
                 },
                 isError = isError,
@@ -333,6 +472,11 @@ internal fun ResultStep(
     onDelete: () -> Unit,
     onStartOver: () -> Unit,
 ) {
+    val installedIds = state.preflight?.installedProfileIds.orEmpty()
+    val sourceName = state.summary?.source?.profile
+        ?.let { stringResource(ErrorMessages.profileNameRes(it)) }
+        ?: sourceAppDisplayName(state.selectedProfile, installedIds)
+
     StepHeading(R.string.result_title)
     if (state.keyExpired) {
         WizardCard(
@@ -341,10 +485,10 @@ internal fun ResultStep(
             containerColor = MaterialTheme.statusColors.warningContainer,
             contentColor = MaterialTheme.statusColors.onWarningContainer,
         ) {
-            BodyText(R.string.result_expired_body)
+            BodyText(stringResource(R.string.result_expired_body, sourceName))
         }
     }
-    state.summary?.let { SummaryCard(it, state.savedFile?.displayName) }
+    state.summary?.let { SummaryCard(it, sourceName, state.savedFile?.displayName) }
     WizardCard(
         title = stringResource(R.string.result_import_title),
         icon = Icons.Outlined.Download,
@@ -381,11 +525,12 @@ internal fun ResultStep(
 }
 
 @Composable
-private fun SummaryCard(summary: SessionSummary, fileName: String?) {
+private fun SummaryCard(summary: SessionSummary, sourceName: String, fileName: String?) {
     WizardCard(
         title = stringResource(R.string.result_summary_title),
         icon = Icons.Outlined.CheckCircle,
     ) {
+        SummaryRow(R.string.result_source_app, sourceName)
         SummaryRow(R.string.result_pump_serial, summary.pumpSerial)
         SummaryRow(R.string.result_pump_mac, summary.pumpMac, monospace = true)
         SummaryRow(R.string.result_fingerprint, summary.keyFingerprint, monospace = true)

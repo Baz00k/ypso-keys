@@ -82,4 +82,18 @@ class SourceProfileParserTest {
     fun rejectsAnyOtherIdentityQuery() {
         assertInvalid(nested("identity_config", "query", "SELECT 1"))
     }
+
+    @Test
+    fun camApsPstoreProfileValidation() {
+        val camAps = readJson(dataFile("camaps-fx-mgdl-v1.json"))
+        val parsed = SourceProfileParser.parse(camAps.toString())
+        assertNull(parsed.identityConfig)
+        assertEquals("*.pstore", parsed.preferences)
+        assertEquals("shared_prefs/*.pstore.xml", parsed.preferencesPath)
+        assertEquals(parsed, SourceProfileParser.parse(parsed.toCanonicalJson()))
+
+        assertInvalid(camAps.with("preferences", "custom.pstore"))
+        assertInvalid(camAps.with("preferences_path", "shared_prefs/custom.pstore.xml"))
+        assertInvalid(camAps.with("identity_config", builtIn.getValue("identity_config")))
+    }
 }

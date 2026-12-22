@@ -2,6 +2,7 @@ package io.github.ypsokeys.android.ui
 
 import io.github.ypsokeys.android.R
 import io.github.ypsokeys.android.dataFile
+import io.github.ypsokeys.android.domain.BuiltInProfiles
 import io.github.ypsokeys.android.domain.ErrorCode
 import io.github.ypsokeys.android.domain.ExtractionRunner
 import io.github.ypsokeys.android.domain.ExtractionStage
@@ -46,9 +47,10 @@ private val READY = PreflightStatus(
     isMainUser = true,
     hasElevatedAccess = true,
     helperReady = true,
-    mylifeInstalled = true,
+    sourceAppInstalled = true,
     aapsInstalled = true,
     pendingRecovery = false,
+    installedProfileIds = setOf(BuiltInProfiles.MYLIFE_ID),
 )
 
 private class FakeExtractionRunner : ExtractionRunner {
@@ -64,9 +66,11 @@ private class FakeExtractionRunner : ExtractionRunner {
     var recoverCalls = 0
     var cancelCalls = 0
     val expectedMacs = mutableListOf<String?>()
+    val extractedProfiles = mutableListOf<SourceProfile>()
 
     override suspend fun checkPreflight(
         profile: SourceProfile,
+        availableProfiles: List<SourceProfile>,
         onStage: (ExtractionStage) -> Unit,
     ): PreflightStatus {
         preflightCalls++
@@ -87,6 +91,7 @@ private class FakeExtractionRunner : ExtractionRunner {
         expectedMac: String?,
         onStage: (ExtractionStage) -> Unit,
     ): Session {
+        extractedProfiles += profile
         expectedMacs += expectedMac
         for (stage in stages) {
             onStage(stage)
@@ -131,6 +136,9 @@ class WizardViewModelTest {
     private val runner = FakeExtractionRunner()
     private val store = FakeSessionFileStore()
     private val profile = SourceProfileParser.parse(dataFile("mylife-maui-v1.json").readText())
+    private val allProfiles = BuiltInProfiles.ORDERED_IDS.map { id ->
+        SourceProfileParser.parse(dataFile("$id.json").readText())
+    }
 
     @Before
     fun setMainDispatcher() = Dispatchers.setMain(dispatcher)
@@ -138,7 +146,8 @@ class WizardViewModelTest {
     @After
     fun resetMainDispatcher() = Dispatchers.resetMain()
 
-    private fun createViewModel() = WizardViewModel(runner, store, profile, dispatcher)
+    private fun createViewModel(profiles: List<SourceProfile> = listOf(profile)) =
+        WizardViewModel(runner, store, profiles, dispatcher)
 
     private fun TestScope.preparedViewModel(): WizardViewModel = createViewModel().also {
         runCurrent()
@@ -516,7 +525,14 @@ class WizardViewModelTest {
         viewModel.startOver()
         viewModel.confirmStartOver()
         runCurrent()
-        assertEquals(WizardUiState(preflight = READY), viewModel.state)
+        assertEquals(
+            WizardUiState(
+                preflight = READY,
+                selectedProfile = profile,
+                availableProfiles = listOf(profile),
+            ),
+            viewModel.state,
+        )
     }
 
     @Test
@@ -526,7 +542,14 @@ class WizardViewModelTest {
         runCurrent()
         viewModel.startOver()
         runCurrent()
-        assertEquals(WizardUiState(preflight = READY), viewModel.state)
+        assertEquals(
+            WizardUiState(
+                preflight = READY,
+                selectedProfile = profile,
+                availableProfiles = listOf(profile),
+            ),
+            viewModel.state,
+        )
     }
 
     @Test
@@ -534,6 +557,89 @@ class WizardViewModelTest {
         assertFalse(finishedViewModel().state.keyExpired)
         runner.result = { testSession(capturedAt = Instant.parse("2026-02-01T00:00:00Z")) }
         assertTrue(finishedViewModel().state.keyExpired)
+    }
+
+    // Source selection (mylife + CamAPS FX / HX)
+
+    @Test
+    fun autoSelectsInstalledCamApsWhenMylifeIsMissing() = runTest(dispatcher) {
+        runner.preflight = {
+            READY.copy(
+                sourceAppInstalled = false,
+                installedProfileIds = setOf(BuiltInProfiles.CAMAPS_FX_MMOLL_ID),
+            )
+        }
+        val viewModel = createViewModel(allProfiles)
+        runCurrent()
+
+        assertEquals(BuiltInProfiles.CAMAPS_FX_MMOLL_ID, viewModel.state.selectedProfile?.id)
+        assertEquals("com.camdiab.fx_alert.mmoll", viewModel.sourcePackageName)
+        assertTrue(viewModel.state.canContinue)
+        assertEquals(
+            listOf(BuiltInProfiles.MYLIFE_ID, BuiltInProfiles.CAMAPS_FX_MMOLL_ID),
+            viewModel.state.sourceOptions.map { it.profile.id },
+        )
+        assertFalse(viewModel.state.sourceOptions[0].installed)
+        assertTrue(viewModel.state.sourceOptions[1].installed)
+    }
+
+    @Test
+    fun switchingSourceUpdatesCanContinueAndPassesChosenProfileToExtract() = runTest(dispatcher) {
+        runner.preflight = {
+            READY.copy(
+                sourceAppInstalled = true,
+                installedProfileIds = setOf(
+                    BuiltInProfiles.MYLIFE_ID,
+                    BuiltInProfiles.CAMAPS_FX_MGDL_ID,
+                    BuiltInProfiles.CAMAPS_HX_MMOLL_ID,
+                ),
+            )
+        }
+        val viewModel = createViewModel(allProfiles)
+        runCurrent()
+
+        assertEquals(BuiltInProfiles.MYLIFE_ID, viewModel.state.selectedProfile?.id)
+        assertEquals(
+            listOf(
+                BuiltInProfiles.MYLIFE_ID,
+                BuiltInProfiles.CAMAPS_FX_MGDL_ID,
+                BuiltInProfiles.CAMAPS_HX_MMOLL_ID,
+            ),
+            viewModel.state.sourceOptions.map { it.profile.id },
+        )
+
+        viewModel.selectProfile(BuiltInProfiles.CAMAPS_HX_MMOLL_ID)
+        assertEquals(BuiltInProfiles.CAMAPS_HX_MMOLL_ID, viewModel.state.selectedProfile?.id)
+        assertEquals("com.camdiab.fx_alert.hx.mmoll", viewModel.sourcePackageName)
+        assertTrue(viewModel.state.canContinue)
+
+        viewModel.continueToPrepare()
+        viewModel.setPrepareConfirmed(true)
+        viewModel.extract()
+        runCurrent()
+        assertEquals(listOf(BuiltInProfiles.CAMAPS_HX_MMOLL_ID), runner.extractedProfiles.map { it.id })
+    }
+
+    @Test
+    fun showsGenericCamApsOptionWhenNoCamApsVariantIsInstalled() = runTest(dispatcher) {
+        runner.preflight = {
+            READY.copy(
+                sourceAppInstalled = true,
+                installedProfileIds = setOf(BuiltInProfiles.MYLIFE_ID),
+            )
+        }
+        val viewModel = createViewModel(allProfiles)
+        runCurrent()
+
+        val options = viewModel.state.sourceOptions
+        assertEquals(2, options.size)
+        assertEquals(BuiltInProfiles.MYLIFE_ID, options[0].profile.id)
+        assertTrue(options[0].installed)
+        assertTrue(options[1].isGenericCamApsPlaceholder)
+        assertFalse(options[1].installed)
+
+        viewModel.selectProfile(options[1].profile.id)
+        assertFalse(viewModel.state.canContinue)
     }
 }
 
@@ -570,6 +676,15 @@ class ErrorStringsTest {
     fun everyStageHasCalmText() {
         for (stage in ExtractionStage.entries) {
             checkText("stage_${stage.name.lowercase()}", ErrorMessages.stageRes(stage))
+        }
+    }
+
+    @Test
+    fun everyBuiltInProfileHasCalmName() {
+        for (id in BuiltInProfiles.ORDERED_IDS) {
+            val resId = ErrorMessages.profileNameRes(id)
+            val name = assertNotNull(names[resId], id)
+            checkText(name, resId)
         }
     }
 }

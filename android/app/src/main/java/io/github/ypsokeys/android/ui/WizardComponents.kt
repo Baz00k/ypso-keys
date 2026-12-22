@@ -82,7 +82,12 @@ internal fun WizardCard(
 
 @Composable
 internal fun BodyText(@StringRes text: Int) {
-    Text(stringResource(text), style = MaterialTheme.typography.bodyMedium)
+    BodyText(stringResource(text))
+}
+
+@Composable
+internal fun BodyText(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable
@@ -110,6 +115,16 @@ internal fun SecondaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    SecondaryButton(stringResource(text), onClick, modifier, enabled)
+}
+
+@Composable
+internal fun SecondaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
@@ -117,7 +132,7 @@ internal fun SecondaryButton(
             .fillMaxWidth()
             .heightIn(min = MinTouchTarget),
     ) {
-        Text(stringResource(text))
+        Text(text)
     }
 }
 

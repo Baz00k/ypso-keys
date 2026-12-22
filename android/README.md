@@ -6,7 +6,7 @@ The Android version of ypso-keys. It shares its version number, Frida agent and 
 
 - JDK 21.
 - Android SDK Platform 36. Set `ANDROID_HOME`, or put `sdk.dir=/path/to/sdk` in `android/local.properties` (not committed).
-- To run the app: a rooted ARM64 phone with Android 10 or newer and the mylife App installed and signed in. The tested mylife and Android versions are in [compatibility.md](../docs/compatibility.md).
+- To run the app: a rooted ARM64 phone with Android 10 or newer and CamAPS FX / HX or the mylife App installed and connected to your pump. The tested app and Android versions are in [compatibility.md](../docs/compatibility.md).
 
 You do not need to install Gradle; the wrapper downloads the pinned version. Run the commands below from `android/`. On Windows, use `gradlew.bat`.
 
@@ -42,7 +42,7 @@ Do not copy these files into `android/`. Edit the originals, and both apps pick 
 | File | Used for |
 | --- | --- |
 | `src/ypso_keys/agent.js` | The Frida agent. It is generated: edit the source in `agent/`, then run `npm run build:agent` from the repository root. |
-| `src/ypso_keys/data/mylife-maui-v1.json` | The built-in mylife source profile. |
+| `src/ypso_keys/data/*-v1.json` | The built-in mylife and CamAPS FX / HX source profiles. |
 | `src/ypso_keys/data/error-codes.json` | Stable error codes and which app uses each one. |
 | `shared/fixtures/sessions.json` | Synthetic test sessions with the expected result of each. Not included in the APK. |
 

@@ -16,13 +16,14 @@ data class PreflightStatus(
     val isMainUser: Boolean,
     val hasElevatedAccess: Boolean,
     val helperReady: Boolean,
-    val mylifeInstalled: Boolean,
+    val sourceAppInstalled: Boolean,
     val aapsInstalled: Boolean,
     val pendingRecovery: Boolean,
+    val installedProfileIds: Set<String> = emptySet(),
 ) {
     /** AAPS is not needed to read the key, only to import it afterwards. */
     val canExtract: Boolean
-        get() = isArm64 && isMainUser && hasElevatedAccess && helperReady && mylifeInstalled &&
+        get() = isArm64 && isMainUser && hasElevatedAccess && helperReady && sourceAppInstalled &&
             !pendingRecovery
 }
 
@@ -36,6 +37,7 @@ data class RecoveryResult(
 interface ExtractionRunner {
     suspend fun checkPreflight(
         profile: SourceProfile,
+        availableProfiles: List<SourceProfile> = listOf(profile),
         onStage: (ExtractionStage) -> Unit = {},
     ): PreflightStatus
 

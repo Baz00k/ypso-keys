@@ -12,7 +12,7 @@ import pytest
 from ypso_keys import capture, messages
 from ypso_keys.errors import ToolError
 from ypso_keys.model import Session, aaps_identity_ok, iso, normalize
-from ypso_keys.profiles import MYLIFE, profile
+from ypso_keys.profiles import BUILTIN_PROFILES, MYLIFE, profile
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "src" / "ypso_keys" / "data"
@@ -50,11 +50,22 @@ def test_builtin_profile_matches_shared_json() -> None:
     assert MYLIFE == read_json(path)
     assert profile() == MYLIFE
     assert profile(path) == MYLIFE
+    json_profiles = {p.stem for p in DATA.glob("*-v1.json")}
+    assert json_profiles == set(BUILTIN_PROFILES)
+    for profile_id, builtin in BUILTIN_PROFILES.items():
+        profile_path = DATA / f"{profile_id}.json"
+        assert builtin == read_json(profile_path)
+        assert profile(profile_id) == builtin
+        assert profile(profile_path) == builtin
 
 
 def test_builtin_profile_copies_are_independent() -> None:
     profile()["fields"]["shared_key"] = "changed"
     assert profile() == MYLIFE == read_json(DATA / "mylife-maui-v1.json")
+    for profile_id in BUILTIN_PROFILES:
+        loaded = profile(profile_id)
+        loaded["fields"]["shared_key"] = "changed"
+        assert profile(profile_id) == read_json(DATA / f"{profile_id}.json")
 
 
 def test_error_codes_are_sorted_unique_and_scoped() -> None:
@@ -105,13 +116,15 @@ def test_invalid_session(case: dict[str, Any]) -> None:
 
 @cases("normalize_cases")
 def test_normalize(case: dict[str, Any]) -> None:
-    check_session(normalize(case["raw"], profile(), case["expected_mac"]), case["expected"])
+    cfg = profile(case.get("profile"))
+    check_session(normalize(case["raw"], cfg, case["expected_mac"]), case["expected"])
 
 
 @cases("normalize_invalid_cases")
 def test_normalize_invalid(case: dict[str, Any]) -> None:
+    cfg = profile(case.get("profile"))
     with pytest.raises(ToolError) as error:
-        normalize(case["raw"], profile(), case.get("expect_pump"))
+        normalize(case["raw"], cfg, case.get("expect_pump"))
     assert error.value.code == case["expected_error"]
 
 

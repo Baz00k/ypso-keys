@@ -24,7 +24,8 @@ private const val KEY_LIFETIME_DAYS = 28L
 
 object AapsIdentity {
     private val AAPS_SERIAL = Regex("10[0-9]{6}")
-    private const val SERIAL_BASE = 10_000_000
+    internal const val SERIAL_BASE = 10_000_000
+    internal const val SERIAL_RANGE = 1_000_000
 
     /**
      * Whether the AAPS YpsoPump driver accepts this pair: a serial `10xxxxxx` whose Bluetooth
@@ -37,6 +38,121 @@ object AapsIdentity {
             .format(Locale.ROOT, offset shr 16, (offset shr 8) and 0xFF, offset and 0xFF)
         return mac.uppercase() == expected
     }
+}
+
+/** CamAPS FX / HX `.pstore` filename hash helpers; matches `model.py`. */
+object CamApsPstoreIdentity {
+    internal val PSTORE_HASH = Regex("[0-9A-Fa-f]{64}")
+
+    /** Uppercase SHA-256 of the 6-byte pump Bluetooth address. */
+    fun hashForMac(mac: String): String {
+        val normalized = SessionCodec.parseMacAddress(mac)
+        val raw = hexToBytes(normalized.replace(":", ""))
+        return MessageDigest.getInstance("SHA-256").digest(raw).toHex().uppercase(Locale.ROOT)
+    }
+
+    /** Recovers `{UPPER_HASH: (mac, serial)}` for YpsoPump `.pstore` hashes in a single pass. */
+    fun resolveIdentities(pstoreHashes: Iterable<String>): Map<String, Pair<String, String>> {
+        val targets = LinkedHashMap<String, ByteArray>()
+        for (value in pstoreHashes) {
+            if (PSTORE_HASH.matches(value)) {
+                val upper = value.uppercase(Locale.ROOT)
+                targets.putIfAbsent(upper, hexToBytes(upper))
+            }
+        }
+        if (targets.isEmpty()) return emptyMap()
+
+        val count = targets.size
+        val targetStems = arrayOfNulls<String>(count)
+        val targetDigests = arrayOfNulls<ByteArray>(count)
+        val targetPrefixes = LongArray(count)
+        val matched = BooleanArray(count)
+        var idx = 0
+        for ((stem, digest) in targets) {
+            targetStems[idx] = stem
+            targetDigests[idx] = digest
+            targetPrefixes[idx] = firstEightBytes(digest)
+            idx++
+        }
+
+        val found = LinkedHashMap<String, Pair<String, String>>(count)
+        var remaining = count
+        val sha = MessageDigest.getInstance("SHA-256")
+        val macBuf = byteArrayOf(0xEC.toByte(), 0x2A, 0xF0.toByte(), 0, 0, 0)
+        val outBuf = ByteArray(32)
+
+        outer@ for (hi in 0 until 16) {
+            macBuf[3] = hi.toByte()
+            for (mid in 0 until 256) {
+                val base = (hi shl 16) or (mid shl 8)
+                if (base >= AapsIdentity.SERIAL_RANGE) break
+                macBuf[4] = mid.toByte()
+                val limit = minOf(256, AapsIdentity.SERIAL_RANGE - base)
+                for (lo in 0 until limit) {
+                    macBuf[5] = lo.toByte()
+                    sha.update(macBuf)
+                    sha.digest(outBuf, 0, 32)
+                    val prefix = firstEightBytes(outBuf)
+                    for (t in 0 until count) {
+                        if (!matched[t] && targetPrefixes[t] == prefix &&
+                            targetDigests[t]!!.contentEquals(outBuf)
+                        ) {
+                            matched[t] = true
+                            val mac = "EC:2A:F0:%02X:%02X:%02X".format(Locale.ROOT, hi, mid, lo)
+                            val serial = (AapsIdentity.SERIAL_BASE + (base or lo)).toString()
+                            found[targetStems[t]!!] = mac to serial
+                            remaining--
+                            if (remaining == 0) break@outer
+                        }
+                    }
+                }
+            }
+        }
+        return found
+    }
+
+    /** Recovers `(mac, serial)` from a CamAPS `<64-hex>.pstore` filename hash. */
+    fun resolveIdentity(
+        pstoreHash: String?,
+        expectedMac: String? = null,
+        explicitSerial: String? = null,
+    ): Pair<String, String> {
+        if (pstoreHash == null || !PSTORE_HASH.matches(pstoreHash)) {
+            throw YpsoException(ErrorCode.INVALID_SOURCE)
+        }
+        val upper = pstoreHash.uppercase(Locale.ROOT)
+        if (expectedMac != null) {
+            val mac = SessionCodec.parseMacAddress(expectedMac)
+            if (hashForMac(mac) != upper) {
+                throw YpsoException(ErrorCode.PUMP_MISMATCH)
+            }
+            if (mac.startsWith("EC:2A:F0:")) {
+                val offset = mac.substring(9).replace(":", "").toInt(16)
+                if (offset in 0 until AapsIdentity.SERIAL_RANGE) {
+                    return mac to (AapsIdentity.SERIAL_BASE + offset).toString()
+                }
+            }
+            if (explicitSerial != null) {
+                return mac to explicitSerial
+            }
+            throw YpsoException(ErrorCode.INVALID_SOURCE)
+        }
+        return resolveIdentities(listOf(upper))[upper]
+            ?: throw YpsoException(ErrorCode.INVALID_SOURCE)
+    }
+
+    private fun hexToBytes(hex: String): ByteArray =
+        ByteArray(hex.length / 2) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+
+    private fun firstEightBytes(bytes: ByteArray): Long =
+        ((bytes[0].toLong() and 0xFF) shl 56) or
+            ((bytes[1].toLong() and 0xFF) shl 48) or
+            ((bytes[2].toLong() and 0xFF) shl 40) or
+            ((bytes[3].toLong() and 0xFF) shl 32) or
+            ((bytes[4].toLong() and 0xFF) shl 24) or
+            ((bytes[5].toLong() and 0xFF) shl 16) or
+            ((bytes[6].toLong() and 0xFF) shl 8) or
+            (bytes[7].toLong() and 0xFF)
 }
 
 data class SessionSource(
@@ -67,6 +183,7 @@ data class RawExtraction(
     val pumpUuid: String?,
     val pumpSerial: String?,
     val appVersion: String?,
+    val pstoreHash: String? = null,
 ) {
     /** Replaces the generated version, which would print the key. */
     override fun toString(): String = "RawExtraction(<redacted>)"
@@ -292,6 +409,7 @@ object SessionCodec {
             pumpUuid = text("pump_uuid"),
             pumpSerial = text("pump_serial"),
             appVersion = text("app_version"),
+            pstoreHash = text("pstore_hash"),
         )
     }
 
@@ -310,17 +428,29 @@ object SessionCodec {
         }
         val mac: String
         val serial: String
-        if (profile.identity == IDENTITY_MYLIFE_DB) {
-            val uuid = raw.pumpUuid?.let(PUMP_UUID::matchEntire) ?: fail(ErrorCode.INVALID_SOURCE)
-            mac = parseMacAddress(uuid.groupValues[1].chunked(2).joinToString(":"))
-            serial = raw.pumpSerial ?: fail(ErrorCode.INVALID_SOURCE)
-            if (expectedMac != null && mac != parseMacAddress(expectedMac)) {
-                fail(ErrorCode.PUMP_MISMATCH)
+        when (profile.identity) {
+            IDENTITY_MYLIFE_DB -> {
+                val uuid = raw.pumpUuid?.let(PUMP_UUID::matchEntire) ?: fail(ErrorCode.INVALID_SOURCE)
+                mac = parseMacAddress(uuid.groupValues[1].chunked(2).joinToString(":"))
+                serial = raw.pumpSerial ?: fail(ErrorCode.INVALID_SOURCE)
+                if (expectedMac != null && mac != parseMacAddress(expectedMac)) {
+                    fail(ErrorCode.PUMP_MISMATCH)
+                }
             }
-        } else {
-            if (expectedMac == null || explicitSerial == null) fail(ErrorCode.IDENTITY_REQUIRED)
-            mac = parseMacAddress(expectedMac)
-            serial = explicitSerial
+            IDENTITY_CAMAPS_PSTORE -> {
+                val resolved = CamApsPstoreIdentity.resolveIdentity(
+                    pstoreHash = raw.pstoreHash,
+                    expectedMac = expectedMac,
+                    explicitSerial = explicitSerial,
+                )
+                mac = resolved.first
+                serial = resolved.second
+            }
+            else -> {
+                if (expectedMac == null || explicitSerial == null) fail(ErrorCode.IDENTITY_REQUIRED)
+                mac = parseMacAddress(expectedMac)
+                serial = explicitSerial
+            }
         }
         // Loading the encoded document applies every remaining rule, including the counter range.
         val document = encodeDocument(

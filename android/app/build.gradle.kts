@@ -42,13 +42,9 @@ abstract class SyncSharedContractAssets : DefaultTask() {
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val agent: RegularFileProperty
 
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.NONE)
-    abstract val profile: RegularFileProperty
-
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.NONE)
-    abstract val errorCodes: RegularFileProperty
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val dataDir: DirectoryProperty
 
     @get:OutputDirectory
     abstract val outputDirectory: DirectoryProperty
@@ -60,11 +56,13 @@ abstract class SyncSharedContractAssets : DefaultTask() {
     fun sync() {
         files.sync {
             from(agent) { rename { "agent.js" } }
-            from(profile) {
+            from(dataDir) {
+                include("*-v1.json")
                 into("profiles")
-                rename { "mylife-maui-v1.json" }
             }
-            from(errorCodes) { rename { "error-codes.json" } }
+            from(dataDir) {
+                include("error-codes.json")
+            }
             into(outputDirectory)
         }
     }
@@ -175,10 +173,9 @@ abstract class FetchFridaInjectAsset : DefaultTask() {
 }
 
 val syncSharedContractAssets = tasks.register<SyncSharedContractAssets>("syncSharedContractAssets") {
-    description = "Copies the agent, source profile and error codes shared with the desktop app."
+    description = "Copies the agent, built-in source profiles and error codes shared with the desktop app."
     agent = sharedSourceDir.resolve("agent.js")
-    profile = sharedDataDir.resolve("mylife-maui-v1.json")
-    errorCodes = sharedDataDir.resolve("error-codes.json")
+    dataDir = sharedDataDir
 }
 
 val fridaInjectVersion = "17.32.1"

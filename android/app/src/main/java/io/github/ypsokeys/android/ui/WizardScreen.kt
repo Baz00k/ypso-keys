@@ -121,6 +121,7 @@ private fun WizardScreen(
                     when (state.step) {
                         WizardStep.PREFLIGHT -> PreflightStep(
                             state = state,
+                            onSelectProfile = viewModel::selectProfile,
                             onCheckAgain = viewModel::checkAgain,
                             onRecover = viewModel::recover,
                             onContinue = viewModel::continueToPrepare,
@@ -128,7 +129,7 @@ private fun WizardScreen(
                         WizardStep.PREPARE -> PrepareStep(
                             state = state,
                             onOpenAaps = { openApp(AAPS_PACKAGE) },
-                            onOpenMylife = { openApp(viewModel.sourcePackageName) },
+                            onOpenSourceApp = { openApp(viewModel.sourcePackageName) },
                             onConfirmedChange = viewModel::setPrepareConfirmed,
                             onExpectedMacChange = viewModel::setExpectedMac,
                             onBack = viewModel::backToPreflight,

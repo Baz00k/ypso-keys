@@ -49,12 +49,23 @@ class FridaInjectRunner(
 
     override suspend fun checkPreflight(
         profile: SourceProfile,
+        availableProfiles: List<SourceProfile>,
         onStage: (ExtractionStage) -> Unit,
     ): PreflightStatus = withContext(Dispatchers.IO) {
         val isArm64 = Build.SUPPORTED_ABIS.any { it == "arm64-v8a" }
         val isMainUser = AndroidProcess.myUid() / PER_USER_RANGE == 0
         val helperReady = binaryManager.hasBundledAssets()
-        val mylifeInstalled = isPackageInstalled(profile.packageName)
+        val installedProfileIds = buildSet {
+            for (candidate in availableProfiles) {
+                if (isPackageInstalled(candidate.packageName)) {
+                    add(candidate.id)
+                }
+            }
+            if (isPackageInstalled(profile.packageName)) {
+                add(profile.id)
+            }
+        }
+        val sourceAppInstalled = profile.id in installedProfileIds
         val aapsInstalled = isPackageInstalled(AAPS_PACKAGE)
         val pendingRecovery = journalStore.exists()
 
@@ -66,9 +77,10 @@ class FridaInjectRunner(
             isMainUser = isMainUser,
             hasElevatedAccess = hasRoot,
             helperReady = helperReady,
-            mylifeInstalled = mylifeInstalled,
+            sourceAppInstalled = sourceAppInstalled,
             aapsInstalled = aapsInstalled,
             pendingRecovery = pendingRecovery,
+            installedProfileIds = installedProfileIds,
         )
     }
 
@@ -174,6 +186,8 @@ class FridaInjectRunner(
         var originalDigest: String? = null
         var cleanupFailed = false
         var preferencesChanged = false
+        var runProfile = profile
+        var pstoreHash: String? = null
 
         // Persist the recovery journal BEFORE mutating app state or Bluetooth.
         var record = RecoveryRecord(
@@ -187,7 +201,15 @@ class FridaInjectRunner(
         val rawExtraction = try {
             safeStage(onStage, ExtractionStage.STOPPING_APP)
             forceStopPackage(pkg)
-            originalDigest = preferenceDigest(profile)
+            if (runProfile.isCamAps) {
+                val resolved = resolveCamApsPstore(pkg, normalizedExpectedMac)
+                runProfile = runProfile.copy(
+                    preferences = resolved.preferencesName,
+                    preferencesPath = resolved.preferencesPath,
+                )
+                pstoreHash = resolved.pstoreHash
+            }
+            originalDigest = preferenceDigest(runProfile)
             checkCancelled()
 
             safeStage(onStage, ExtractionStage.BLUETOOTH_OFF)
@@ -197,7 +219,7 @@ class FridaInjectRunner(
             safeStage(onStage, ExtractionStage.STARTING_HELPER)
             // Parameters carry ONLY the non-secret profile metadata, never any key.
             val compactProfile = kotlinx.serialization.json.Json
-                .parseToJsonElement(profile.toCanonicalJson())
+                .parseToJsonElement(runProfile.toCanonicalJson())
                 .toString()
             val paramsJson = "{\"ypso_keys_auto\":true,\"config\":$compactProfile}"
             val command = buildString {
@@ -262,7 +284,7 @@ class FridaInjectRunner(
 
             if (stopped && originalDigest != null) {
                 try {
-                    preferencesChanged = preferenceDigest(profile) != originalDigest
+                    preferencesChanged = preferenceDigest(runProfile) != originalDigest
                 } catch (_: YpsoException) {
                     cleanupFailed = true
                 }
@@ -285,8 +307,13 @@ class FridaInjectRunner(
             }
         }
 
+        val enrichedRaw = if (pstoreHash != null) {
+            rawExtraction.copy(pstoreHash = pstoreHash)
+        } else {
+            rawExtraction
+        }
         SessionCodec.normalize(
-            raw = rawExtraction,
+            raw = enrichedRaw,
             profile = profile,
             expectedMac = normalizedExpectedMac,
         )
@@ -438,10 +465,22 @@ class FridaInjectRunner(
         }
     }
 
-    private fun preferenceDigest(profile: SourceProfile): String {
-        val qPkg = ShellQuoting.quote(ShellQuoting.requirePackageName(profile.packageName))
+    private fun appDataDir(packageName: String): String {
+        val qPkg = ShellQuoting.quote(ShellQuoting.requirePackageName(packageName))
         val dumpsys = shell.exec("dumpsys package $qPkg").toString(Charsets.UTF_8)
-        val dataDir = FridaInjectParser.parseDataDir(dumpsys)
+        return FridaInjectParser.parseDataDir(dumpsys)
+    }
+
+    private fun resolveCamApsPstore(packageName: String, expectedMac: String?): ResolvedPstore {
+        val dataDir = appDataDir(packageName)
+        val prefsDir = ShellQuoting.requireAbsolutePath("$dataDir/shared_prefs")
+        val listing = shell.exec("ls -1 ${ShellQuoting.quote(prefsDir)} 2>/dev/null || true")
+            .toString(Charsets.UTF_8)
+        return FridaInjectParser.resolveCamApsPstore(listing, expectedMac)
+    }
+
+    private fun preferenceDigest(profile: SourceProfile): String {
+        val dataDir = appDataDir(profile.packageName)
         val prefsPath = ShellQuoting.requireAbsolutePath("$dataDir/${profile.preferencesPath}")
         val out = shell.exec("sha256sum ${ShellQuoting.quote(prefsPath)}").toString(Charsets.UTF_8)
         return FridaInjectParser.parseSha256Sum(out, ErrorCode.PREFERENCE_DIGEST)

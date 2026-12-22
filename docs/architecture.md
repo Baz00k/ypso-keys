@@ -35,13 +35,13 @@ The destination is the schema-v1 session file itself. The AAPS YpsoPump driver p
 
 ## Data shared with the Android app
 
-The planned Android app reads the same files as this one, so neither keeps its own copy:
+The Android app reads the same files as this one, so neither keeps its own copy:
 
-- `src/ypso_keys/data/mylife-maui-v1.json`: the built-in mylife source profile, loaded by `profiles.py`.
+- `src/ypso_keys/data/*-v1.json`: the built-in mylife and CamAPS FX / HX source profiles, loaded by `profiles.py` and bundled into the Android app's assets.
 - `src/ypso_keys/data/error-codes.json`: every stable error code and which app uses it, plus the detail codes an extraction failure can carry.
-- `shared/fixtures/sessions.json`: synthetic sessions and raw extraction results with the expected outcome of each. The `normalize` cases use the built-in mylife profile; `expected_mac` and `expect_pump` are the pump address the caller asked for.
+- `shared/fixtures/sessions.json`: synthetic sessions and raw extraction results with the expected outcome of each. The `normalize` cases use the named built-in profile (defaulting to `mylife-maui-v1`); `expected_mac` and `expect_pump` are the pump address the caller asked for.
 
-`tests/test_contract.py` checks the Python code against all three.
+`tests/test_contract.py` and `android/.../ContractFixturesTest.kt` check both apps against all three.
 
 ## Why Python
 

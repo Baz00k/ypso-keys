@@ -2,6 +2,7 @@ package io.github.ypsokeys.android.ui
 
 import androidx.annotation.StringRes
 import io.github.ypsokeys.android.R
+import io.github.ypsokeys.android.domain.BuiltInProfiles
 import io.github.ypsokeys.android.domain.ErrorCode
 import io.github.ypsokeys.android.domain.ExtractionStage
 
@@ -70,5 +71,16 @@ object ErrorMessages {
         ExtractionStage.READING_KEY -> R.string.stage_reading_key
         ExtractionStage.CLEANING_UP -> R.string.stage_cleaning_up
         ExtractionStage.SAVING_SESSION -> R.string.stage_saving_session
+    }
+
+    @StringRes
+    fun profileNameRes(profileId: String): Int = when (profileId) {
+        BuiltInProfiles.MYLIFE_ID -> R.string.source_mylife
+        BuiltInProfiles.CAMAPS_FX_MGDL_ID -> R.string.source_camaps_fx_mgdl
+        BuiltInProfiles.CAMAPS_FX_MMOLL_ID -> R.string.source_camaps_fx_mmoll
+        BuiltInProfiles.CAMAPS_FX_MMOLL_CA_ID -> R.string.source_camaps_fx_mmoll_ca
+        BuiltInProfiles.CAMAPS_HX_MGDL_ID -> R.string.source_camaps_hx_mgdl
+        BuiltInProfiles.CAMAPS_HX_MMOLL_ID -> R.string.source_camaps_hx_mmoll
+        else -> R.string.source_app_generic
     }
 }

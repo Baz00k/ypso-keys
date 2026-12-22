@@ -10,8 +10,14 @@ import kotlinx.serialization.json.putJsonObject
 /** Pump identity comes from the mylife database. */
 internal const val IDENTITY_MYLIFE_DB = "mylife-db-v1"
 
+/** Pump identity comes from CamAPS's `<SHA256(mac)>.pstore.xml` filename stem. */
+internal const val IDENTITY_CAMAPS_PSTORE = "camaps-pstore-v1"
+
 /** Pump identity comes from the caller. */
 internal const val IDENTITY_EXPLICIT = "explicit"
+
+internal const val CAMAPS_PREFERENCES = "*.pstore"
+internal const val CAMAPS_PREFERENCES_PATH = "shared_prefs/*.pstore.xml"
 
 data class IdentityConfig(val databasePath: String, val query: String)
 
@@ -28,7 +34,27 @@ data class SourceProfile(
     val identityConfig: IdentityConfig?,
     val encoding: String,
     val fields: ProfileFields,
-)
+) {
+    val isCamAps: Boolean get() = identity == IDENTITY_CAMAPS_PSTORE
+}
+
+object BuiltInProfiles {
+    const val MYLIFE_ID = "mylife-maui-v1"
+    const val CAMAPS_FX_MGDL_ID = "camaps-fx-mgdl-v1"
+    const val CAMAPS_FX_MMOLL_ID = "camaps-fx-mmoll-v1"
+    const val CAMAPS_FX_MMOLL_CA_ID = "camaps-fx-mmoll-ca-v1"
+    const val CAMAPS_HX_MGDL_ID = "camaps-hx-mgdl-v1"
+    const val CAMAPS_HX_MMOLL_ID = "camaps-hx-mmoll-v1"
+
+    val ORDERED_IDS: List<String> = listOf(
+        MYLIFE_ID,
+        CAMAPS_FX_MGDL_ID,
+        CAMAPS_FX_MMOLL_ID,
+        CAMAPS_FX_MMOLL_CA_ID,
+        CAMAPS_HX_MGDL_ID,
+        CAMAPS_HX_MMOLL_ID,
+    )
+}
 
 fun SourceProfile.toCanonicalJson(): String =
     buildJsonObject {
@@ -83,19 +109,40 @@ object SourceProfileParser {
     fun parse(jsonText: String): SourceProfile {
         val value = parseJsonObject(jsonText) ?: invalid()
         if (value.keys != PROFILE_KEYS) invalid()
-        val identity = value["identity"].stringOrNull()
+        val identity = value["identity"].stringOrNull() ?: invalid()
+        val preferences: String
+        val preferencesPath: String
+        val identityConfig: IdentityConfig?
+        when (identity) {
+            IDENTITY_CAMAPS_PSTORE -> {
+                if (value["identity_config"] !is JsonNull) invalid()
+                preferences = value["preferences"].stringOrNull()
+                    ?.takeIf { it == CAMAPS_PREFERENCES } ?: invalid()
+                preferencesPath = value["preferences_path"].stringOrNull()
+                    ?.takeIf { it == CAMAPS_PREFERENCES_PATH } ?: invalid()
+                identityConfig = null
+            }
+            IDENTITY_MYLIFE_DB -> {
+                preferences = value["preferences"].identifier()
+                preferencesPath = value["preferences_path"].relativePath()
+                identityConfig = parseIdentityConfig(value["identity_config"])
+            }
+            IDENTITY_EXPLICIT -> {
+                if (value["identity_config"] !is JsonNull) invalid()
+                preferences = value["preferences"].identifier()
+                preferencesPath = value["preferences_path"].relativePath()
+                identityConfig = null
+            }
+            else -> invalid()
+        }
         return SourceProfile(
             id = value["id"].identifier(),
             packageName = value["package"].identifier().takeIf(PACKAGE_NAME::matches) ?: invalid(),
-            preferences = value["preferences"].identifier(),
-            preferencesPath = value["preferences_path"].relativePath(),
+            preferences = preferences,
+            preferencesPath = preferencesPath,
             alias = value["alias"].identifier(),
-            identity = identity ?: invalid(),
-            identityConfig = when (identity) {
-                IDENTITY_MYLIFE_DB -> parseIdentityConfig(value["identity_config"])
-                IDENTITY_EXPLICIT -> if (value["identity_config"] is JsonNull) null else invalid()
-                else -> invalid()
-            },
+            identity = identity,
+            identityConfig = identityConfig,
             encoding = value["encoding"].stringOrNull()?.takeIf(ENCODINGS::contains) ?: invalid(),
             fields = parseFields(value["fields"]),
         )

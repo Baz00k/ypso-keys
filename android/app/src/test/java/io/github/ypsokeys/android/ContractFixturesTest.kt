@@ -1,10 +1,12 @@
 package io.github.ypsokeys.android
 
 import io.github.ypsokeys.android.domain.AapsIdentity
+import io.github.ypsokeys.android.domain.BuiltInProfiles
 import io.github.ypsokeys.android.domain.ErrorCode
 import io.github.ypsokeys.android.domain.KNOWN_EXTRACTION_DETAIL_CODES
 import io.github.ypsokeys.android.domain.Session
 import io.github.ypsokeys.android.domain.SessionCodec
+import io.github.ypsokeys.android.domain.SourceProfile
 import io.github.ypsokeys.android.domain.SourceProfileParser
 import io.github.ypsokeys.android.domain.toCanonicalJson
 import kotlin.test.assertContentEquals
@@ -30,6 +32,9 @@ class ContractFixturesTest {
     private val errorCodes = readJson(dataFile("error-codes.json"))
     private val profileText = dataFile("mylife-maui-v1.json").readText()
     private val profile = SourceProfileParser.parse(profileText)
+    private val builtInProfiles: Map<String, SourceProfile> = BuiltInProfiles.ORDERED_IDS.associateWith { id ->
+        SourceProfileParser.parse(dataFile("$id.json").readText())
+    }
 
     private fun cases(group: String): List<JsonObject> =
         fixtures.getValue(group).jsonArray.map { it.jsonObject }.also { assertTrue(it.isNotEmpty()) }
@@ -93,6 +98,20 @@ class ContractFixturesTest {
         assertEquals("sharedKeyDate", profile.fields.createdAt)
         assertEquals(profile, SourceProfileParser.parse(profile.toCanonicalJson()))
         assertEquals(profileText.trimEnd(), profile.toCanonicalJson().trimEnd())
+
+        val dataProfileIds = dataFile("mylife-maui-v1.json").parentFile!!
+            .listFiles { file -> file.name.endsWith("-v1.json") }
+            ?.map { it.name.removeSuffix(".json") }
+            ?.toSet()
+        assertEquals(BuiltInProfiles.ORDERED_IDS.toSet(), dataProfileIds)
+
+        for (id in BuiltInProfiles.ORDERED_IDS) {
+            val raw = dataFile("$id.json").readText()
+            val parsed = builtInProfiles.getValue(id)
+            assertEquals(id, parsed.id)
+            assertEquals(parsed, SourceProfileParser.parse(parsed.toCanonicalJson()))
+            assertEquals(raw.trimEnd(), parsed.toCanonicalJson().trimEnd(), id)
+        }
     }
 
     @Test
@@ -142,8 +161,9 @@ class ContractFixturesTest {
     @Test
     fun normalizeCases() {
         for (case in cases("normalize_cases")) {
+            val caseProfile = builtInProfiles.getValue(case.text("profile") ?: BuiltInProfiles.MYLIFE_ID)
             val raw = SessionCodec.parseRawExtraction(case.getValue("raw").toString())
-            val session = SessionCodec.normalize(raw, profile, case.text("expected_mac"))
+            val session = SessionCodec.normalize(raw, caseProfile, case.text("expected_mac"))
             checkSession(case.text("name"), session, case.getValue("expected").jsonObject)
             assertFalse(raw.toString().contains(session.sharedKeyHex()))
         }
@@ -152,9 +172,10 @@ class ContractFixturesTest {
     @Test
     fun normalizeInvalidCases() {
         for (case in cases("normalize_invalid_cases")) {
+            val caseProfile = builtInProfiles.getValue(case.text("profile") ?: BuiltInProfiles.MYLIFE_ID)
             assertFailsWithCode(case.expectedError(), case.text("name")) {
                 val raw = SessionCodec.parseRawExtraction(case.getValue("raw").toString())
-                SessionCodec.normalize(raw, profile, case.text("expect_pump"))
+                SessionCodec.normalize(raw, caseProfile, case.text("expect_pump"))
             }
         }
     }

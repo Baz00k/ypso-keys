@@ -11,7 +11,7 @@ class PreflightStatusTest {
         isMainUser = true,
         hasElevatedAccess = true,
         helperReady = true,
-        mylifeInstalled = true,
+        sourceAppInstalled = true,
         aapsInstalled = true,
         pendingRecovery = false,
     )
@@ -25,7 +25,7 @@ class PreflightStatusTest {
             ready.copy(isMainUser = false),
             ready.copy(hasElevatedAccess = false),
             ready.copy(helperReady = false),
-            ready.copy(mylifeInstalled = false),
+            ready.copy(sourceAppInstalled = false),
             ready.copy(pendingRecovery = true),
         )) {
             assertFalse(blocked.canExtract, blocked.toString())

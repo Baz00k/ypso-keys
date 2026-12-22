@@ -1,9 +1,11 @@
 package io.github.ypsokeys.android.runtime
 
+import io.github.ypsokeys.android.domain.CamApsPstoreIdentity
 import io.github.ypsokeys.android.domain.ErrorCode
 import io.github.ypsokeys.android.domain.RawExtraction
 import io.github.ypsokeys.android.domain.SessionCodec
 import io.github.ypsokeys.android.domain.YpsoException
+import java.util.Locale
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -35,6 +37,13 @@ sealed interface InjectMessage {
     data class Failure(val detailCode: String) : InjectMessage
 }
 
+/** Concrete CamAPS `.pstore` file chosen from `shared_prefs/`. */
+data class ResolvedPstore(
+    val preferencesName: String,
+    val preferencesPath: String,
+    val pstoreHash: String,
+)
+
 /**
  * Pure-JVM parsers for device command output and frida-inject stdout framing.
  * Never echoes raw input in exceptions so secrets can never enter logs or UI errors.
@@ -45,6 +54,7 @@ object FridaInjectParser {
     private val DATA_DIR_LINE = Regex("^\\s*dataDir=(/[^\\s]+)\\s*$", RegexOption.MULTILINE)
     private val SAFE_DATA_DIR = Regex("/[A-Za-z0-9_./-]+")
     private val SHA256_HEX = Regex("[a-f0-9]{64}")
+    private val PSTORE_XML = Regex("([0-9A-Fa-f]{64})\\.pstore\\.xml")
     private val PROC_STATE_STOPPED = Regex("^State:\\s+T\\b", RegexOption.MULTILINE)
     private val PROC_TRACER_ZERO = Regex("^TracerPid:\\s+0\\b", RegexOption.MULTILINE)
 
@@ -145,5 +155,47 @@ object FridaInjectParser {
         val token = output.trim().split(Regex("\\s+")).firstOrNull()?.lowercase().orEmpty()
         if (!SHA256_HEX.matches(token)) throw YpsoException(errorCode)
         return token
+    }
+
+    /**
+     * Resolves the single CamAPS `<64-hex>.pstore.xml` store from an `ls -1 shared_prefs` listing.
+     * Mirrors `capture.resolve_camaps_pstore()` in the desktop app.
+     */
+    fun resolveCamApsPstore(listingOutput: String, expectedMac: String? = null): ResolvedPstore {
+        val matches = listingOutput
+            .lineSequence()
+            .map { it.trim() }
+            .sorted()
+            .mapNotNull { name ->
+                PSTORE_XML.matchEntire(name)?.let { name to it.groupValues[1] }
+            }
+            .toList()
+        if (matches.isEmpty()) {
+            throw YpsoException(ErrorCode.CAPTURE_FAILED, "PREFERENCES_MISSING")
+        }
+        if (expectedMac != null) {
+            val wanted = CamApsPstoreIdentity.hashForMac(expectedMac)
+            val selected = matches.filter { (_, stem) -> stem.uppercase(Locale.ROOT) == wanted }
+            if (selected.size != 1) {
+                throw YpsoException(ErrorCode.PUMP_MISMATCH)
+            }
+            val (filename, stem) = selected.single()
+            return ResolvedPstore("$stem.pstore", "shared_prefs/$filename", wanted)
+        }
+        if (matches.size != 1) {
+            val resolved = CamApsPstoreIdentity.resolveIdentities(matches.map { it.second })
+            val ypsoMatches = matches.filter { (_, stem) -> stem.uppercase(Locale.ROOT) in resolved }
+            if (ypsoMatches.size == 1) {
+                val (filename, stem) = ypsoMatches.single()
+                return ResolvedPstore(
+                    "$stem.pstore",
+                    "shared_prefs/$filename",
+                    stem.uppercase(Locale.ROOT),
+                )
+            }
+            throw YpsoException(ErrorCode.CAPTURE_FAILED, "AMBIGUOUS_KEY_RECORD")
+        }
+        val (filename, stem) = matches.single()
+        return ResolvedPstore("$stem.pstore", "shared_prefs/$filename", stem.uppercase(Locale.ROOT))
     }
 }

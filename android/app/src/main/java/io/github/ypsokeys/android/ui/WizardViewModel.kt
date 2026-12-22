@@ -30,6 +30,14 @@ enum class WizardStep { PREFLIGHT, PREPARE, EXTRACTING, RESULT }
 
 data class UiError(val code: ErrorCode, val detailCode: String? = null)
 
+/** A source app option shown in Step 1. */
+data class SourceAppOption(
+    val profile: SourceProfile,
+    val installed: Boolean,
+    /** True when no CamAPS variant is installed and this row represents CamAPS FX / HX as a group. */
+    val isGenericCamApsPlaceholder: Boolean = false,
+)
+
 /** Everything the screen shows. Holds only redacted session details, never the key. */
 data class WizardUiState(
     val step: WizardStep = WizardStep.PREFLIGHT,
@@ -37,6 +45,8 @@ data class WizardUiState(
     val stage: ExtractionStage? = null,
     val error: UiError? = null,
     val preflight: PreflightStatus? = null,
+    val selectedProfile: SourceProfile? = null,
+    val availableProfiles: List<SourceProfile> = emptyList(),
     val isRecovering: Boolean = false,
     val recoveryResult: RecoveryResult? = null,
     val prepareConfirmed: Boolean = false,
@@ -71,6 +81,41 @@ data class WizardUiState(
     val keyExpired: Boolean get() = summary?.let { it.expiresAt <= it.capturedAt } == true
 
     val keepScreenOn: Boolean get() = step == WizardStep.EXTRACTING
+
+    /**
+     * Source options shown on the preflight step: mylife App plus every installed CamAPS variant
+     * (or a single generic CamAPS FX / HX option when none is installed).
+     */
+    val sourceOptions: List<SourceAppOption>
+        get() {
+            if (availableProfiles.size <= 1) return emptyList()
+            val installedIds = preflight?.installedProfileIds.orEmpty()
+            val options = mutableListOf<SourceAppOption>()
+            val nonCamAps = availableProfiles.filterNot { it.isCamAps }
+            for (profile in nonCamAps) {
+                options += SourceAppOption(profile = profile, installed = profile.id in installedIds)
+            }
+            val camApsProfiles = availableProfiles.filter { it.isCamAps }
+            val installedCamAps = camApsProfiles.filter { it.id in installedIds }
+            if (installedCamAps.isNotEmpty()) {
+                for (profile in installedCamAps) {
+                    options += SourceAppOption(profile = profile, installed = true)
+                }
+                if (selectedProfile != null && selectedProfile.isCamAps &&
+                    installedCamAps.none { it.id == selectedProfile.id }
+                ) {
+                    options += SourceAppOption(profile = selectedProfile, installed = false)
+                }
+            } else if (camApsProfiles.isNotEmpty()) {
+                val representative = selectedProfile?.takeIf { it.isCamAps } ?: camApsProfiles.first()
+                options += SourceAppOption(
+                    profile = representative,
+                    installed = false,
+                    isGenericCamApsPlaceholder = true,
+                )
+            }
+            return options
+        }
 }
 
 private val RECOVERY_CODES = setOf(ErrorCode.RECOVERY_REQUIRED, ErrorCode.CLEANUP_FAILED)
@@ -79,16 +124,52 @@ private val RECOVERY_CODES = setOf(ErrorCode.RECOVERY_REQUIRED, ErrorCode.CLEANU
 class WizardViewModel(
     private val runner: ExtractionRunner,
     private val fileStore: SessionFileStore,
-    private val profile: SourceProfile,
+    private val profiles: List<SourceProfile>,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
-    private val _uiState = MutableStateFlow(WizardUiState())
+    init {
+        require(profiles.isNotEmpty()) { "At least one SourceProfile is required" }
+    }
+
+    constructor(
+        runner: ExtractionRunner,
+        fileStore: SessionFileStore,
+        profile: SourceProfile,
+        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    ) : this(runner, fileStore, listOf(profile), ioDispatcher)
+
+    private var userSelectedProfile = false
+
+    private val _uiState = MutableStateFlow(
+        WizardUiState(
+            selectedProfile = profiles.first(),
+            availableProfiles = profiles,
+        ),
+    )
     val uiState: StateFlow<WizardUiState> = _uiState.asStateFlow()
 
-    val sourcePackageName: String get() = profile.packageName
+    val sourcePackageName: String
+        get() = (_uiState.value.selectedProfile ?: profiles.first()).packageName
 
     init {
         checkAgain()
+    }
+
+    fun selectProfile(profileId: String) {
+        val chosen = profiles.firstOrNull { it.id == profileId } ?: return
+        _uiState.update { state ->
+            if (state.step != WizardStep.PREFLIGHT || state.isBusy) return@update state
+            userSelectedProfile = true
+            val updatedPreflight = state.preflight?.let { current ->
+                current.copy(sourceAppInstalled = chosen.id in current.installedProfileIds)
+            }
+            val changed = state.selectedProfile?.id != chosen.id
+            state.copy(
+                selectedProfile = chosen,
+                preflight = updatedPreflight,
+                prepareConfirmed = if (changed) false else state.prepareConfirmed,
+            )
+        }
     }
 
     fun checkAgain() {
@@ -148,9 +229,10 @@ class WizardViewModel(
             _uiState.update { it.copy(error = failure.toUiError()) }
             return
         }
+        val activeProfile = state.selectedProfile ?: profiles.first()
         launchBusy({ it.copy(step = WizardStep.EXTRACTING, cancelRequested = false) }) {
             try {
-                val (summary, file) = guarded { extractAndSave(expectedMac) }
+                val (summary, file) = guarded { extractAndSave(activeProfile, expectedMac) }
                 _uiState.update {
                     it.copy(
                         step = WizardStep.RESULT,
@@ -167,9 +249,12 @@ class WizardViewModel(
         }
     }
 
-    private suspend fun extractAndSave(expectedMac: String?): Pair<SessionSummary, SavedSessionFile> {
+    private suspend fun extractAndSave(
+        activeProfile: SourceProfile,
+        expectedMac: String?,
+    ): Pair<SessionSummary, SavedSessionFile> {
         if (_uiState.value.cancelRequested) throw YpsoException(ErrorCode.CANCELLED)
-        val session = runner.extract(profile, expectedMac, ::reportStage)
+        val session = runner.extract(activeProfile, expectedMac, ::reportStage)
         // A cancel that came too late for the runner must still keep the key out of Downloads.
         val saving = _uiState.updateAndGet {
             if (it.cancelRequested) it else it.copy(stage = ExtractionStage.SAVING_SESSION)
@@ -235,7 +320,15 @@ class WizardViewModel(
         _uiState.update { it.copy(showStartOverReminder = false) }
     }
 
-    private fun reset() = launchBusy({ WizardUiState() }) { refreshPreflight() }
+    private fun reset() {
+        userSelectedProfile = false
+        launchBusy({
+            WizardUiState(
+                selectedProfile = profiles.first(),
+                availableProfiles = profiles,
+            )
+        }) { refreshPreflight() }
+    }
 
     override fun onCleared() {
         if (_uiState.value.step == WizardStep.EXTRACTING) runner.cancel()
@@ -243,18 +336,28 @@ class WizardViewModel(
 
     /** Ends the current operation. An error that is already shown stays until the next one. */
     private suspend fun refreshPreflight() {
+        val requestedProfile = _uiState.value.selectedProfile ?: profiles.first()
         var status: PreflightStatus? = null
         var error: UiError? = null
         try {
-            status = guarded { runner.checkPreflight(profile, ::reportStage) }
+            status = guarded { runner.checkPreflight(requestedProfile, profiles, ::reportStage) }
         } catch (failure: YpsoException) {
             error = failure.toUiError()
+        }
+        var activeProfile = requestedProfile
+        if (status != null && !userSelectedProfile && !status.sourceAppInstalled) {
+            val auto = profiles.firstOrNull { it.id in status.installedProfileIds }
+            if (auto != null) {
+                activeProfile = auto
+                status = status.copy(sourceAppInstalled = true)
+            }
         }
         _uiState.update {
             it.copy(
                 isBusy = false,
                 isRecovering = false,
                 stage = null,
+                selectedProfile = activeProfile,
                 preflight = status,
                 error = it.error ?: error,
             )

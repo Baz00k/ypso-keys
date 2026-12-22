@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import io.github.ypsokeys.android.domain.BuiltInProfiles
 import io.github.ypsokeys.android.domain.FileRecoveryJournalStore
 import io.github.ypsokeys.android.domain.SourceProfile
 import io.github.ypsokeys.android.domain.SourceProfileParser
@@ -43,7 +44,7 @@ private class WizardViewModelFactory(
         if (!modelClass.isAssignableFrom(WizardViewModel::class.java)) {
             throw IllegalArgumentException("Unsupported ViewModel class")
         }
-        val profile = loadBundledMylifeProfile(appContext)
+        val profiles = loadBundledProfiles(appContext)
         val shell = AndroidRootShell()
         val journal = FileRecoveryJournalStore(File(appContext.filesDir, "recovery.json"))
         val binaryManager = FridaBinaryManager(appContext)
@@ -58,18 +59,15 @@ private class WizardViewModelFactory(
         return WizardViewModel(
             runner = runner,
             fileStore = fileStore,
-            profile = profile,
+            profiles = profiles,
         ) as T
     }
 
-    private fun loadBundledMylifeProfile(context: Context): SourceProfile {
-        val text = context.assets.open(MYLIFE_PROFILE_ASSET).bufferedReader(Charsets.UTF_8).use {
-            it.readText()
+    private fun loadBundledProfiles(context: Context): List<SourceProfile> =
+        BuiltInProfiles.ORDERED_IDS.map { id ->
+            val text = context.assets.open("profiles/$id.json")
+                .bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+            SourceProfileParser.parse(text)
         }
-        return SourceProfileParser.parse(text)
-    }
-
-    private companion object {
-        const val MYLIFE_PROFILE_ASSET = "profiles/mylife-maui-v1.json"
-    }
 }

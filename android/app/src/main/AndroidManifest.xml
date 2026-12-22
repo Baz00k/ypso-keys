@@ -6,6 +6,11 @@
 
     <queries>
         <package android:name="net.sinovo.mylife.app" />
+        <package android:name="com.camdiab.fx_alert.mgdl" />
+        <package android:name="com.camdiab.fx_alert.mmoll" />
+        <package android:name="com.camdiab.fx_alert.mmoll.ca" />
+        <package android:name="com.camdiab.fx_alert.hx.mgdl" />
+        <package android:name="com.camdiab.fx_alert.hx.mmoll" />
         <package android:name="info.nightscout.androidaps" />
     </queries>
 

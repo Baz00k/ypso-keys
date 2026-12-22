@@ -145,6 +145,42 @@
           "identity": "mylife-db-v1"
         }
       }
+    },
+    {
+      "name": "camaps_fx_session",
+      "document": {
+        "schema_version": 1,
+        "pump": {
+          "mac": "EC:2A:F0:01:E2:40",
+          "serial": "10123456"
+        },
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "2026-01-01T00:00:00Z",
+        "captured_at": "2026-01-01T00:05:00Z",
+        "reboot_counter": 16,
+        "source": {
+          "profile": "camaps-fx-mgdl-v1",
+          "package": "com.camdiab.fx_alert.mgdl",
+          "app_version": "1.4(193).201",
+          "identity": "camaps-pstore-v1"
+        }
+      },
+      "expected": {
+        "pump_mac": "EC:2A:F0:01:E2:40",
+        "pump_serial": "10123456",
+        "key_fingerprint": "630dcd2966c43366",
+        "created_at": "2026-01-01T00:00:00Z",
+        "expires_at": "2026-01-29T00:00:00Z",
+        "captured_at": "2026-01-01T00:05:00Z",
+        "reboot_counter": 16,
+        "aaps_identity_ok": true,
+        "canonical_source": {
+          "profile": "camaps-fx-mgdl-v1",
+          "package": "com.camdiab.fx_alert.mgdl",
+          "app_version": "1.4(193).201",
+          "identity": "camaps-pstore-v1"
+        }
+      }
     }
   ],
   "invalid_sessions": [
@@ -487,6 +523,60 @@
         "reboot_counter": 16,
         "aaps_identity_ok": false
       }
+    },
+    {
+      "name": "camaps_pstore_inverted_without_expected_mac",
+      "profile": "camaps-fx-mgdl-v1",
+      "raw": {
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "1767225600000",
+        "reboot_counter": "16",
+        "pstore_hash": "A7C081C9C5E6D723BEF5A6FFA2B9AAB45321D958DB9D4F5EC460B8307DFDF7C0",
+        "app_version": "1.4(193).201"
+      },
+      "expected_mac": null,
+      "expected": {
+        "pump_mac": "EC:2A:F0:01:E2:40",
+        "pump_serial": "10123456",
+        "key_fingerprint": "630dcd2966c43366",
+        "created_at": "2026-01-01T00:00:00Z",
+        "expires_at": "2026-01-29T00:00:00Z",
+        "reboot_counter": 16,
+        "aaps_identity_ok": true,
+        "canonical_source": {
+          "profile": "camaps-fx-mgdl-v1",
+          "package": "com.camdiab.fx_alert.mgdl",
+          "app_version": "1.4(193).201",
+          "identity": "camaps-pstore-v1"
+        }
+      }
+    },
+    {
+      "name": "camaps_pstore_with_lowercase_expected_mac",
+      "profile": "camaps-fx-mmoll-v1",
+      "raw": {
+        "shared_key": "1111111111111111111111111111111111111111111111111111111111111111",
+        "created_at": "1767225600000",
+        "reboot_counter": null,
+        "pstore_hash": "596d130253657845cc1a42a980a4fa33eb018262e45b645ccbb0bcde3a841a05",
+        "app_version": "1.4(193).201"
+      },
+      "expected_mac": "ec:2a:f0:00:00:01",
+      "expected": {
+        "pump_mac": "EC:2A:F0:00:00:01",
+        "pump_serial": "10000001",
+        "key_fingerprint": "02d449a31fbb267c",
+        "created_at": "2026-01-01T00:00:00Z",
+        "expires_at": "2026-01-29T00:00:00Z",
+        "reboot_counter": null,
+        "aaps_identity_ok": true,
+        "canonical_source": {
+          "profile": "camaps-fx-mmoll-v1",
+          "package": "com.camdiab.fx_alert.mmoll",
+          "app_version": "1.4(193).201",
+          "identity": "camaps-pstore-v1"
+        }
+      }
     }
   ],
   "normalize_invalid_cases": [
@@ -607,6 +697,42 @@
         "app_version": "2.6.1.001"
       },
       "expect_pump": "11:22:33:44:55:66",
+      "expected_error": "pump_mismatch"
+    },
+    {
+      "name": "camaps_missing_pstore_hash",
+      "profile": "camaps-fx-mgdl-v1",
+      "raw": {
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "1767225600000",
+        "reboot_counter": "16",
+        "app_version": "1.4(193).201"
+      },
+      "expected_error": "invalid_source"
+    },
+    {
+      "name": "camaps_non_ypsopump_pstore_hash",
+      "profile": "camaps-fx-mgdl-v1",
+      "raw": {
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "1767225600000",
+        "reboot_counter": "16",
+        "pstore_hash": "17226B1F68AEBACDEF0746450F642874638B295707EF73FB2C6BB7F88E89929F",
+        "app_version": "1.4(193).201"
+      },
+      "expected_error": "invalid_source"
+    },
+    {
+      "name": "camaps_different_pump",
+      "profile": "camaps-fx-mgdl-v1",
+      "raw": {
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "1767225600000",
+        "reboot_counter": "16",
+        "pstore_hash": "A7C081C9C5E6D723BEF5A6FFA2B9AAB45321D958DB9D4F5EC460B8307DFDF7C0",
+        "app_version": "1.4(193).201"
+      },
+      "expect_pump": "EC:2A:F0:00:00:01",
       "expected_error": "pump_mismatch"
     }
   ],
