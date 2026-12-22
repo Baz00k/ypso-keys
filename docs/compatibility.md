@@ -17,13 +17,13 @@ The tool checks its prerequisites but cannot confirm that other app, Android, or
 
 The YpsoPump driver in [`Baz00k/AndroidAPS-plus`](https://github.com/Baz00k/AndroidAPS-plus) imports the canonical schema-v1 `.session.json` produced by `extract` through its pairing wizard:
 
-**YpsoPump screen → pair the pump (or Import key) → Open session file**
+**YpsoPump screen → pair the pump (or Import pump key) → Open pump key file**
 
 `push-aaps` copies the file to the phone's `Download` folder for that picker, which accepts `application/json`. This needs plain ADB only: the AAPS phone does not need root, `run-as`, or a debuggable build. The driver reads the file with [`YpsoKeyImport.kt`](https://github.com/Baz00k/AndroidAPS-plus/blob/main/pump/ypsopump/src/main/kotlin/app/aaps/pump/ypsopump/driver/YpsoKeyImport.kt), checks the pump identity against the paired pump, and installs the key only after the pump answers an encrypted status request.
 
 What the AAPS+ driver reads from the file: `schema_version` (must be `1`), `pump.serial`, `pump.mac`, and `shared_key`. It ignores other fields rather than rejecting them, and it also accepts a bare 64-character hex key pasted into the same field. It requires the serial and address to belong together (serial `10xxxxxx`, address `EC:2A:F0` plus the serial minus 10,000,000 in hex); `inspect` reports this as `aaps_identity_ok`, and `push-aaps` refuses a file that fails it. The whole document `extract` writes (`schema_version`, `pump`, `shared_key`, `created_at`, `captured_at`, `reboot_counter`, `source`) is `Session.document()`. Do not hand-edit it.
 
-> The exact AAPS+ wizard wording and screenshots will be confirmed once that driver is finished. The older `Baz00k/AndroidAPS` driver reads the same file through a separate document (`YpsoSessionDocument.kt`) but rejects unknown fields; the file this tool writes works with both.
+> The older `Baz00k/AndroidAPS` driver reads the same file through a separate document (`YpsoSessionDocument.kt`) but rejects unknown fields; the file this tool writes works with both.
 
 `export-aaps` and `import-aaps` are legacy. They write the old preference keys `ypso_shared_key`, `ypso_pump_mac`, and optionally `ypso_reboot_counter`, which the current driver does not read. `import-aaps` also needs `run-as` access to a debuggable AAPS build. Use them only with a driver known to read those preferences.
 
