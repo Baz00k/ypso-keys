@@ -1,61 +1,40 @@
 from __future__ import annotations
 
+import copy
 import json
 import re
+from importlib.resources import files
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from .errors import ToolError
 
-MYLIFE = {
-    "id": "mylife-maui-v1",
-    "package": "net.sinovo.mylife.app",
-    "preferences": "net.sinovo.mylife.app.microsoft.maui.essentials.preferences",
-    "preferences_path": "shared_prefs/net.sinovo.mylife.app.microsoft.maui.essentials.preferences.xml",
-    "alias": "net.sinovo.mylife.app.microsoft.maui.essentials.preferences",
-    "identity": "mylife-db-v1",
-    "identity_config": {
-        "database_path": "files/mylifeHealthData.db",
-        "query": "SELECT d.SerialNumber, m.UUID FROM \"PATIENT.DEVICE\" d JOIN DEVICE_NAME_MAPPING m ON m.DeviceId=d.DeviceId WHERE d.Active=1 AND m.Name LIKE 'YpsoPump_%'",
-    },
-    "encoding": "hex",
-    "fields": {
-        "shared_key": "sharedKey",
-        "created_at": "sharedKeyDate",
-        "reboot_counter": "rebootCounter",
-    },
-}
+
+def _load_builtin_profile(profile_id: str) -> dict[str, Any]:
+    return cast(
+        dict[str, Any],
+        json.loads(
+            files("ypso_keys").joinpath(f"data/{profile_id}.json").read_text(encoding="utf-8")
+        ),
+    )
+
+
+# Shared with the Android app, so built-in profiles live in data rather than code.
+MYLIFE: dict[str, Any] = _load_builtin_profile("mylife-maui-v1")
 
 CAMAPS_PREFERENCES = "*.pstore"
 CAMAPS_PREFERENCES_PATH = "shared_prefs/*.pstore.xml"
 
-
-def _camaps_profile(profile_id: str, package: str) -> dict[str, Any]:
-    return {
-        "id": profile_id,
-        "package": package,
-        "preferences": CAMAPS_PREFERENCES,
-        "preferences_path": CAMAPS_PREFERENCES_PATH,
-        "alias": "_androidx_security_master_key_",
-        "identity": "camaps-pstore-v1",
-        "identity_config": None,
-        "encoding": "hex",
-        "fields": {
-            "shared_key": "sharedKey",
-            "created_at": "sharedKeyDate",
-            "reboot_counter": "rebootCounter",
-        },
-    }
-
+CAMAPS_PROFILE_IDS: tuple[str, ...] = (
+    "camaps-fx-mgdl-v1",
+    "camaps-fx-mmoll-v1",
+    "camaps-fx-mmoll-ca-v1",
+    "camaps-hx-mgdl-v1",
+    "camaps-hx-mmoll-v1",
+)
 
 CAMAPS_PROFILES: dict[str, dict[str, Any]] = {
-    "camaps-fx-mgdl-v1": _camaps_profile("camaps-fx-mgdl-v1", "com.camdiab.fx_alert.mgdl"),
-    "camaps-fx-mmoll-v1": _camaps_profile("camaps-fx-mmoll-v1", "com.camdiab.fx_alert.mmoll"),
-    "camaps-fx-mmoll-ca-v1": _camaps_profile(
-        "camaps-fx-mmoll-ca-v1", "com.camdiab.fx_alert.mmoll.ca"
-    ),
-    "camaps-hx-mgdl-v1": _camaps_profile("camaps-hx-mgdl-v1", "com.camdiab.fx_alert.hx.mgdl"),
-    "camaps-hx-mmoll-v1": _camaps_profile("camaps-hx-mmoll-v1", "com.camdiab.fx_alert.hx.mmoll"),
+    profile_id: _load_builtin_profile(profile_id) for profile_id in CAMAPS_PROFILE_IDS
 }
 
 BUILTIN_PROFILES: dict[str, dict[str, Any]] = {
@@ -78,7 +57,7 @@ def is_camaps_profile(config: dict[str, Any]) -> bool:
 
 
 def _copy(value: dict[str, Any]) -> dict[str, Any]:
-    return json.loads(json.dumps(value))  # type: ignore[no-any-return]
+    return copy.deepcopy(value)
 
 
 def _lookup_builtin(name: str) -> dict[str, Any] | None:

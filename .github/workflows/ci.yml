@@ -47,3 +47,19 @@ jobs:
       - run: npm run build:agent
       - run: git diff --exit-code -- src/ypso_keys/agent.js
       - run: uv build
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+      - run: chmod +x android/gradlew
+      # The unit tests also check the Kotlin code against the contract files shared with the
+      # desktop app: src/ypso_keys/data and shared/fixtures/sessions.json.
+      - run: ./gradlew testDebugUnitTest lintDebug
+        working-directory: android

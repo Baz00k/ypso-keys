@@ -91,10 +91,12 @@ EXCLUDED_QT_MODULES = [
     )
 ]
 
-# agent.js is read at runtime via importlib.resources. The built-in source profile is
-# Python code; user-supplied profiles are read from their own path, not the bundle.
+# agent.js and data/ (the built-in source profile and the shared error-code list) are
+# package resources; agent.js and the profile are read at runtime via importlib.resources.
+# User-supplied profiles are read from their own path, not the bundle.
 datas = [
     (str(PACKAGE_DIR / "agent.js"), "ypso_keys"),
+    (str(PACKAGE_DIR / "data"), "ypso_keys/data"),
     *copy_metadata("ypso-keys"),
     *collect_data_files("frida"),
 ]

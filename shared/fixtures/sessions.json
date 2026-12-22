@@ -1,0 +1,781 @@
+{
+  "schema_version": 1,
+  "valid_sessions": [
+    {
+      "name": "aaps_compatible",
+      "document": {
+        "schema_version": 1,
+        "pump": {
+          "mac": "EC:2A:F0:01:E2:40",
+          "serial": "10123456"
+        },
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "2026-01-01T00:00:00Z",
+        "captured_at": "2026-01-01T00:05:00Z",
+        "reboot_counter": 16,
+        "source": {
+          "profile": "mylife-maui-v1",
+          "package": "net.sinovo.mylife.app",
+          "app_version": "2.6.1.001",
+          "identity": "mylife-db-v1"
+        }
+      },
+      "expected": {
+        "pump_mac": "EC:2A:F0:01:E2:40",
+        "pump_serial": "10123456",
+        "key_fingerprint": "630dcd2966c43366",
+        "created_at": "2026-01-01T00:00:00Z",
+        "expires_at": "2026-01-29T00:00:00Z",
+        "captured_at": "2026-01-01T00:05:00Z",
+        "reboot_counter": 16,
+        "aaps_identity_ok": true,
+        "canonical_source": {
+          "profile": "mylife-maui-v1",
+          "package": "net.sinovo.mylife.app",
+          "app_version": "2.6.1.001",
+          "identity": "mylife-db-v1"
+        }
+      }
+    },
+    {
+      "name": "null_reboot_counter_and_lowercase_mac",
+      "document": {
+        "schema_version": 1,
+        "pump": {
+          "mac": "ec:2a:f0:00:00:01",
+          "serial": "10000001"
+        },
+        "shared_key": "1111111111111111111111111111111111111111111111111111111111111111",
+        "created_at": "2026-01-01T00:00:00Z",
+        "captured_at": "2026-01-01T00:05:00Z",
+        "reboot_counter": null,
+        "source": {
+          "profile": "mylife-maui-v1",
+          "package": "net.sinovo.mylife.app",
+          "app_version": "2.6.1.001",
+          "identity": "mylife-db-v1"
+        }
+      },
+      "expected": {
+        "pump_mac": "EC:2A:F0:00:00:01",
+        "pump_serial": "10000001",
+        "key_fingerprint": "02d449a31fbb267c",
+        "created_at": "2026-01-01T00:00:00Z",
+        "expires_at": "2026-01-29T00:00:00Z",
+        "captured_at": "2026-01-01T00:05:00Z",
+        "reboot_counter": null,
+        "aaps_identity_ok": true,
+        "canonical_source": {
+          "profile": "mylife-maui-v1",
+          "package": "net.sinovo.mylife.app",
+          "app_version": "2.6.1.001",
+          "identity": "mylife-db-v1"
+        }
+      }
+    },
+    {
+      "name": "non_aaps_identity",
+      "document": {
+        "schema_version": 1,
+        "pump": {
+          "mac": "AA:BB:CC:DD:EE:FF",
+          "serial": "12345678"
+        },
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "2026-01-01T00:00:00Z",
+        "captured_at": "2026-01-01T00:05:00Z",
+        "reboot_counter": 16,
+        "source": {
+          "profile": "mylife-maui-v1",
+          "package": "net.sinovo.mylife.app",
+          "app_version": "2.6.1.001",
+          "identity": "mylife-db-v1"
+        }
+      },
+      "expected": {
+        "pump_mac": "AA:BB:CC:DD:EE:FF",
+        "pump_serial": "12345678",
+        "key_fingerprint": "630dcd2966c43366",
+        "created_at": "2026-01-01T00:00:00Z",
+        "expires_at": "2026-01-29T00:00:00Z",
+        "captured_at": "2026-01-01T00:05:00Z",
+        "reboot_counter": 16,
+        "aaps_identity_ok": false,
+        "canonical_source": {
+          "profile": "mylife-maui-v1",
+          "package": "net.sinovo.mylife.app",
+          "app_version": "2.6.1.001",
+          "identity": "mylife-db-v1"
+        }
+      }
+    },
+    {
+      "name": "legacy_v1_with_donor",
+      "document": {
+        "schema_version": 1,
+        "pump": {
+          "mac": "EC:2A:F0:01:E2:40",
+          "serial": "10123456"
+        },
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "2026-01-01T00:00:00Z",
+        "captured_at": "2026-01-01T00:05:00Z",
+        "reboot_counter": 16,
+        "source": {
+          "profile": "mylife-maui-v1",
+          "package": "net.sinovo.mylife.app",
+          "app_version": "2.6.1.001",
+          "identity": "mylife-db-v1",
+          "donor": "synthetic-donor"
+        }
+      },
+      "expected": {
+        "pump_mac": "EC:2A:F0:01:E2:40",
+        "pump_serial": "10123456",
+        "key_fingerprint": "630dcd2966c43366",
+        "created_at": "2026-01-01T00:00:00Z",
+        "expires_at": "2026-01-29T00:00:00Z",
+        "captured_at": "2026-01-01T00:05:00Z",
+        "reboot_counter": 16,
+        "aaps_identity_ok": true,
+        "canonical_source": {
+          "profile": "mylife-maui-v1",
+          "package": "net.sinovo.mylife.app",
+          "app_version": "2.6.1.001",
+          "identity": "mylife-db-v1"
+        }
+      }
+    },
+    {
+      "name": "camaps_fx_session",
+      "document": {
+        "schema_version": 1,
+        "pump": {
+          "mac": "EC:2A:F0:01:E2:40",
+          "serial": "10123456"
+        },
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "2026-01-01T00:00:00Z",
+        "captured_at": "2026-01-01T00:05:00Z",
+        "reboot_counter": 16,
+        "source": {
+          "profile": "camaps-fx-mgdl-v1",
+          "package": "com.camdiab.fx_alert.mgdl",
+          "app_version": "1.4(193).201",
+          "identity": "camaps-pstore-v1"
+        }
+      },
+      "expected": {
+        "pump_mac": "EC:2A:F0:01:E2:40",
+        "pump_serial": "10123456",
+        "key_fingerprint": "630dcd2966c43366",
+        "created_at": "2026-01-01T00:00:00Z",
+        "expires_at": "2026-01-29T00:00:00Z",
+        "captured_at": "2026-01-01T00:05:00Z",
+        "reboot_counter": 16,
+        "aaps_identity_ok": true,
+        "canonical_source": {
+          "profile": "camaps-fx-mgdl-v1",
+          "package": "com.camdiab.fx_alert.mgdl",
+          "app_version": "1.4(193).201",
+          "identity": "camaps-pstore-v1"
+        }
+      }
+    }
+  ],
+  "invalid_sessions": [
+    {
+      "name": "schema_version_2",
+      "document": {
+        "schema_version": 2,
+        "pump": {
+          "mac": "EC:2A:F0:01:E2:40",
+          "serial": "10123456"
+        },
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "2026-01-01T00:00:00Z",
+        "captured_at": "2026-01-01T00:05:00Z",
+        "reboot_counter": 16,
+        "source": {
+          "profile": "mylife-maui-v1",
+          "package": "net.sinovo.mylife.app",
+          "app_version": "2.6.1.001",
+          "identity": "mylife-db-v1"
+        }
+      },
+      "expected_error": "invalid_session"
+    },
+    {
+      "name": "schema_version_boolean",
+      "document": {
+        "schema_version": true,
+        "pump": {
+          "mac": "EC:2A:F0:01:E2:40",
+          "serial": "10123456"
+        },
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "2026-01-01T00:00:00Z",
+        "captured_at": "2026-01-01T00:05:00Z",
+        "reboot_counter": 16,
+        "source": {
+          "profile": "mylife-maui-v1",
+          "package": "net.sinovo.mylife.app",
+          "app_version": "2.6.1.001",
+          "identity": "mylife-db-v1"
+        }
+      },
+      "expected_error": "invalid_session"
+    },
+    {
+      "name": "extra_top_level_field",
+      "document": {
+        "schema_version": 1,
+        "pump": {
+          "mac": "EC:2A:F0:01:E2:40",
+          "serial": "10123456"
+        },
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "2026-01-01T00:00:00Z",
+        "captured_at": "2026-01-01T00:05:00Z",
+        "reboot_counter": 16,
+        "source": {
+          "profile": "mylife-maui-v1",
+          "package": "net.sinovo.mylife.app",
+          "app_version": "2.6.1.001",
+          "identity": "mylife-db-v1"
+        },
+        "write_counter": 123
+      },
+      "expected_error": "invalid_session"
+    },
+    {
+      "name": "zero_key",
+      "document": {
+        "schema_version": 1,
+        "pump": {
+          "mac": "EC:2A:F0:01:E2:40",
+          "serial": "10123456"
+        },
+        "shared_key": "0000000000000000000000000000000000000000000000000000000000000000",
+        "created_at": "2026-01-01T00:00:00Z",
+        "captured_at": "2026-01-01T00:05:00Z",
+        "reboot_counter": 16,
+        "source": {
+          "profile": "mylife-maui-v1",
+          "package": "net.sinovo.mylife.app",
+          "app_version": "2.6.1.001",
+          "identity": "mylife-db-v1"
+        }
+      },
+      "expected_error": "invalid_key"
+    },
+    {
+      "name": "short_key",
+      "document": {
+        "schema_version": 1,
+        "pump": {
+          "mac": "EC:2A:F0:01:E2:40",
+          "serial": "10123456"
+        },
+        "shared_key": "11111111111111111111111111111111111111111111111111111111111111",
+        "created_at": "2026-01-01T00:00:00Z",
+        "captured_at": "2026-01-01T00:05:00Z",
+        "reboot_counter": 16,
+        "source": {
+          "profile": "mylife-maui-v1",
+          "package": "net.sinovo.mylife.app",
+          "app_version": "2.6.1.001",
+          "identity": "mylife-db-v1"
+        }
+      },
+      "expected_error": "invalid_key"
+    },
+    {
+      "name": "non_hex_key",
+      "document": {
+        "schema_version": 1,
+        "pump": {
+          "mac": "EC:2A:F0:01:E2:40",
+          "serial": "10123456"
+        },
+        "shared_key": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+        "created_at": "2026-01-01T00:00:00Z",
+        "captured_at": "2026-01-01T00:05:00Z",
+        "reboot_counter": 16,
+        "source": {
+          "profile": "mylife-maui-v1",
+          "package": "net.sinovo.mylife.app",
+          "app_version": "2.6.1.001",
+          "identity": "mylife-db-v1"
+        }
+      },
+      "expected_error": "invalid_key"
+    },
+    {
+      "name": "malformed_mac",
+      "document": {
+        "schema_version": 1,
+        "pump": {
+          "mac": "AA:BBCC:DD:EE:FF",
+          "serial": "10123456"
+        },
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "2026-01-01T00:00:00Z",
+        "captured_at": "2026-01-01T00:05:00Z",
+        "reboot_counter": 16,
+        "source": {
+          "profile": "mylife-maui-v1",
+          "package": "net.sinovo.mylife.app",
+          "app_version": "2.6.1.001",
+          "identity": "mylife-db-v1"
+        }
+      },
+      "expected_error": "invalid_identity"
+    },
+    {
+      "name": "malformed_serial",
+      "document": {
+        "schema_version": 1,
+        "pump": {
+          "mac": "EC:2A:F0:01:E2:40",
+          "serial": "<xml>"
+        },
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "2026-01-01T00:00:00Z",
+        "captured_at": "2026-01-01T00:05:00Z",
+        "reboot_counter": 16,
+        "source": {
+          "profile": "mylife-maui-v1",
+          "package": "net.sinovo.mylife.app",
+          "app_version": "2.6.1.001",
+          "identity": "mylife-db-v1"
+        }
+      },
+      "expected_error": "invalid_session"
+    },
+    {
+      "name": "naive_created_at",
+      "document": {
+        "schema_version": 1,
+        "pump": {
+          "mac": "EC:2A:F0:01:E2:40",
+          "serial": "10123456"
+        },
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "2026-01-01T00:00:00",
+        "captured_at": "2026-01-01T00:05:00Z",
+        "reboot_counter": 16,
+        "source": {
+          "profile": "mylife-maui-v1",
+          "package": "net.sinovo.mylife.app",
+          "app_version": "2.6.1.001",
+          "identity": "mylife-db-v1"
+        }
+      },
+      "expected_error": "invalid_date"
+    },
+    {
+      "name": "created_more_than_5_minutes_after_capture",
+      "document": {
+        "schema_version": 1,
+        "pump": {
+          "mac": "EC:2A:F0:01:E2:40",
+          "serial": "10123456"
+        },
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "2026-01-01T00:10:01Z",
+        "captured_at": "2026-01-01T00:05:00Z",
+        "reboot_counter": 16,
+        "source": {
+          "profile": "mylife-maui-v1",
+          "package": "net.sinovo.mylife.app",
+          "app_version": "2.6.1.001",
+          "identity": "mylife-db-v1"
+        }
+      },
+      "expected_error": "invalid_session"
+    },
+    {
+      "name": "boolean_reboot_counter",
+      "document": {
+        "schema_version": 1,
+        "pump": {
+          "mac": "EC:2A:F0:01:E2:40",
+          "serial": "10123456"
+        },
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "2026-01-01T00:00:00Z",
+        "captured_at": "2026-01-01T00:05:00Z",
+        "reboot_counter": true,
+        "source": {
+          "profile": "mylife-maui-v1",
+          "package": "net.sinovo.mylife.app",
+          "app_version": "2.6.1.001",
+          "identity": "mylife-db-v1"
+        }
+      },
+      "expected_error": "invalid_session"
+    },
+    {
+      "name": "negative_reboot_counter",
+      "document": {
+        "schema_version": 1,
+        "pump": {
+          "mac": "EC:2A:F0:01:E2:40",
+          "serial": "10123456"
+        },
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "2026-01-01T00:00:00Z",
+        "captured_at": "2026-01-01T00:05:00Z",
+        "reboot_counter": -1,
+        "source": {
+          "profile": "mylife-maui-v1",
+          "package": "net.sinovo.mylife.app",
+          "app_version": "2.6.1.001",
+          "identity": "mylife-db-v1"
+        }
+      },
+      "expected_error": "invalid_session"
+    },
+    {
+      "name": "unknown_source_field",
+      "document": {
+        "schema_version": 1,
+        "pump": {
+          "mac": "EC:2A:F0:01:E2:40",
+          "serial": "10123456"
+        },
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "2026-01-01T00:00:00Z",
+        "captured_at": "2026-01-01T00:05:00Z",
+        "reboot_counter": 16,
+        "source": {
+          "profile": "mylife-maui-v1",
+          "package": "net.sinovo.mylife.app",
+          "app_version": "2.6.1.001",
+          "identity": "mylife-db-v1",
+          "private_key": "should not be allowed"
+        }
+      },
+      "expected_error": "invalid_session"
+    }
+  ],
+  "normalize_cases": [
+    {
+      "name": "aaps_compatible_without_expected_mac",
+      "raw": {
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "1767225600000",
+        "reboot_counter": "16",
+        "pump_uuid": "00000000-0000-0000-0000-ec2af001e240",
+        "pump_serial": "10123456",
+        "app_version": "2.6.1.001"
+      },
+      "expected_mac": null,
+      "expected": {
+        "pump_mac": "EC:2A:F0:01:E2:40",
+        "pump_serial": "10123456",
+        "key_fingerprint": "630dcd2966c43366",
+        "created_at": "2026-01-01T00:00:00Z",
+        "expires_at": "2026-01-29T00:00:00Z",
+        "reboot_counter": 16,
+        "aaps_identity_ok": true
+      }
+    },
+    {
+      "name": "lowercase_expected_mac_and_null_reboot_counter",
+      "raw": {
+        "shared_key": "1111111111111111111111111111111111111111111111111111111111111111",
+        "created_at": "1767225600000",
+        "reboot_counter": null,
+        "pump_uuid": "00000000-0000-0000-0000-ec2af0000001",
+        "pump_serial": "10000001",
+        "app_version": "2.6.1.001"
+      },
+      "expected_mac": "ec:2a:f0:00:00:01",
+      "expected": {
+        "pump_mac": "EC:2A:F0:00:00:01",
+        "pump_serial": "10000001",
+        "key_fingerprint": "02d449a31fbb267c",
+        "created_at": "2026-01-01T00:00:00Z",
+        "expires_at": "2026-01-29T00:00:00Z",
+        "reboot_counter": null,
+        "aaps_identity_ok": true
+      }
+    },
+    {
+      "name": "non_aaps_identity",
+      "raw": {
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "1767225600000",
+        "reboot_counter": "16",
+        "pump_uuid": "00000000-0000-0000-0000-AABBCCDDEEFF",
+        "pump_serial": "12345678",
+        "app_version": "2.6.1.001"
+      },
+      "expected_mac": "AA:BB:CC:DD:EE:FF",
+      "expected": {
+        "pump_mac": "AA:BB:CC:DD:EE:FF",
+        "pump_serial": "12345678",
+        "key_fingerprint": "630dcd2966c43366",
+        "created_at": "2026-01-01T00:00:00Z",
+        "expires_at": "2026-01-29T00:00:00Z",
+        "reboot_counter": 16,
+        "aaps_identity_ok": false
+      }
+    },
+    {
+      "name": "camaps_pstore_inverted_without_expected_mac",
+      "profile": "camaps-fx-mgdl-v1",
+      "raw": {
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "1767225600000",
+        "reboot_counter": "16",
+        "pstore_hash": "A7C081C9C5E6D723BEF5A6FFA2B9AAB45321D958DB9D4F5EC460B8307DFDF7C0",
+        "app_version": "1.4(193).201"
+      },
+      "expected_mac": null,
+      "expected": {
+        "pump_mac": "EC:2A:F0:01:E2:40",
+        "pump_serial": "10123456",
+        "key_fingerprint": "630dcd2966c43366",
+        "created_at": "2026-01-01T00:00:00Z",
+        "expires_at": "2026-01-29T00:00:00Z",
+        "reboot_counter": 16,
+        "aaps_identity_ok": true,
+        "canonical_source": {
+          "profile": "camaps-fx-mgdl-v1",
+          "package": "com.camdiab.fx_alert.mgdl",
+          "app_version": "1.4(193).201",
+          "identity": "camaps-pstore-v1"
+        }
+      }
+    },
+    {
+      "name": "camaps_pstore_with_lowercase_expected_mac",
+      "profile": "camaps-fx-mmoll-v1",
+      "raw": {
+        "shared_key": "1111111111111111111111111111111111111111111111111111111111111111",
+        "created_at": "1767225600000",
+        "reboot_counter": null,
+        "pstore_hash": "596d130253657845cc1a42a980a4fa33eb018262e45b645ccbb0bcde3a841a05",
+        "app_version": "1.4(193).201"
+      },
+      "expected_mac": "ec:2a:f0:00:00:01",
+      "expected": {
+        "pump_mac": "EC:2A:F0:00:00:01",
+        "pump_serial": "10000001",
+        "key_fingerprint": "02d449a31fbb267c",
+        "created_at": "2026-01-01T00:00:00Z",
+        "expires_at": "2026-01-29T00:00:00Z",
+        "reboot_counter": null,
+        "aaps_identity_ok": true,
+        "canonical_source": {
+          "profile": "camaps-fx-mmoll-v1",
+          "package": "com.camdiab.fx_alert.mmoll",
+          "app_version": "1.4(193).201",
+          "identity": "camaps-pstore-v1"
+        }
+      }
+    }
+  ],
+  "normalize_invalid_cases": [
+    {
+      "name": "missing_shared_key",
+      "raw": {
+        "created_at": "1767225600000",
+        "reboot_counter": "16",
+        "pump_uuid": "00000000-0000-0000-0000-ec2af001e240",
+        "pump_serial": "10123456",
+        "app_version": "2.6.1.001"
+      },
+      "expected_error": "invalid_key"
+    },
+    {
+      "name": "zero_key",
+      "raw": {
+        "shared_key": "0000000000000000000000000000000000000000000000000000000000000000",
+        "created_at": "1767225600000",
+        "reboot_counter": "16",
+        "pump_uuid": "00000000-0000-0000-0000-ec2af001e240",
+        "pump_serial": "10123456",
+        "app_version": "2.6.1.001"
+      },
+      "expected_error": "invalid_key"
+    },
+    {
+      "name": "base64_key_in_hex_profile",
+      "raw": {
+        "shared_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+        "created_at": "1767225600000",
+        "reboot_counter": "16",
+        "pump_uuid": "00000000-0000-0000-0000-ec2af001e240",
+        "pump_serial": "10123456",
+        "app_version": "2.6.1.001"
+      },
+      "expected_error": "invalid_key"
+    },
+    {
+      "name": "null_created_at",
+      "raw": {
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": null,
+        "reboot_counter": "16",
+        "pump_uuid": "00000000-0000-0000-0000-ec2af001e240",
+        "pump_serial": "10123456",
+        "app_version": "2.6.1.001"
+      },
+      "expected_error": "invalid_source"
+    },
+    {
+      "name": "iso_created_at",
+      "raw": {
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "2026-01-01T00:00:00Z",
+        "reboot_counter": "16",
+        "pump_uuid": "00000000-0000-0000-0000-ec2af001e240",
+        "pump_serial": "10123456",
+        "app_version": "2.6.1.001"
+      },
+      "expected_error": "invalid_source"
+    },
+    {
+      "name": "negative_reboot_counter",
+      "raw": {
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "1767225600000",
+        "reboot_counter": "-1",
+        "pump_uuid": "00000000-0000-0000-0000-ec2af001e240",
+        "pump_serial": "10123456",
+        "app_version": "2.6.1.001"
+      },
+      "expected_error": "invalid_source"
+    },
+    {
+      "name": "non_string_reboot_counter",
+      "raw": {
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "1767225600000",
+        "reboot_counter": 16,
+        "pump_uuid": "00000000-0000-0000-0000-ec2af001e240",
+        "pump_serial": "10123456",
+        "app_version": "2.6.1.001"
+      },
+      "expected_error": "invalid_source"
+    },
+    {
+      "name": "missing_pump_uuid",
+      "raw": {
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "1767225600000",
+        "reboot_counter": "16",
+        "pump_serial": "10123456",
+        "app_version": "2.6.1.001"
+      },
+      "expected_error": "invalid_source"
+    },
+    {
+      "name": "malformed_pump_uuid",
+      "raw": {
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "1767225600000",
+        "reboot_counter": "16",
+        "pump_uuid": "garbage",
+        "pump_serial": "10123456",
+        "app_version": "2.6.1.001"
+      },
+      "expected_error": "invalid_source"
+    },
+    {
+      "name": "different_pump",
+      "raw": {
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "1767225600000",
+        "reboot_counter": "16",
+        "pump_uuid": "00000000-0000-0000-0000-ec2af001e240",
+        "pump_serial": "10123456",
+        "app_version": "2.6.1.001"
+      },
+      "expect_pump": "11:22:33:44:55:66",
+      "expected_error": "pump_mismatch"
+    },
+    {
+      "name": "camaps_missing_pstore_hash",
+      "profile": "camaps-fx-mgdl-v1",
+      "raw": {
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "1767225600000",
+        "reboot_counter": "16",
+        "app_version": "1.4(193).201"
+      },
+      "expected_error": "invalid_source"
+    },
+    {
+      "name": "camaps_non_ypsopump_pstore_hash",
+      "profile": "camaps-fx-mgdl-v1",
+      "raw": {
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "1767225600000",
+        "reboot_counter": "16",
+        "pstore_hash": "17226B1F68AEBACDEF0746450F642874638B295707EF73FB2C6BB7F88E89929F",
+        "app_version": "1.4(193).201"
+      },
+      "expected_error": "invalid_source"
+    },
+    {
+      "name": "camaps_different_pump",
+      "profile": "camaps-fx-mgdl-v1",
+      "raw": {
+        "shared_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "created_at": "1767225600000",
+        "reboot_counter": "16",
+        "pstore_hash": "A7C081C9C5E6D723BEF5A6FFA2B9AAB45321D958DB9D4F5EC460B8307DFDF7C0",
+        "app_version": "1.4(193).201"
+      },
+      "expect_pump": "EC:2A:F0:00:00:01",
+      "expected_error": "pump_mismatch"
+    }
+  ],
+  "aaps_identity_cases": [
+    {
+      "serial": "10123456",
+      "mac": "EC:2A:F0:01:E2:40",
+      "expected": true
+    },
+    {
+      "serial": "10123456",
+      "mac": "ec:2a:f0:01:e2:40",
+      "expected": true
+    },
+    {
+      "serial": "10000001",
+      "mac": "EC:2A:F0:00:00:01",
+      "expected": true
+    },
+    {
+      "serial": "10000000",
+      "mac": "EC:2A:F0:00:00:00",
+      "expected": true
+    },
+    {
+      "serial": "10123456",
+      "mac": "EC:2A:F0:01:E2:41",
+      "expected": false
+    },
+    {
+      "serial": "20123456",
+      "mac": "EC:2A:F0:01:E2:40",
+      "expected": false
+    },
+    {
+      "serial": "12345678",
+      "mac": "AA:BB:CC:DD:EE:FF",
+      "expected": false
+    },
+    {
+      "serial": "1017598",
+      "mac": "EC:2A:F0:02:AF:6F",
+      "expected": false
+    }
+  ]
+}

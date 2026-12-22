@@ -1,0 +1,15 @@
+{
+  "id": "camaps-fx-mmoll-ca-v1",
+  "package": "com.camdiab.fx_alert.mmoll.ca",
+  "preferences": "*.pstore",
+  "preferences_path": "shared_prefs/*.pstore.xml",
+  "alias": "_androidx_security_master_key_",
+  "identity": "camaps-pstore-v1",
+  "identity_config": null,
+  "encoding": "hex",
+  "fields": {
+    "shared_key": "sharedKey",
+    "created_at": "sharedKeyDate",
+    "reboot_counter": "rebootCounter"
+  }
+}
