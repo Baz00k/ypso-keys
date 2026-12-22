@@ -19,6 +19,6 @@ The tool assumes you own and trust both the computer and the rooted phone. Root 
 - If the tool is killed, the computer crashes, or the USB cable is pulled, cleanup waits until the phone reconnects.
 - The key stored in the app may not be the one the pump currently uses.
 - Malware on the phone or computer, shell history, backups, and filesystem compromise are outside what the tool can protect.
-- The link between the key and a pump is inferred from the app's local database. The tool does not verify it cryptographically. `--expect-pump` only compares against the stored identity.
+- The link between the key and a pump is inferred from the app's local storage (the mylife database or the CamAPS `.pstore` filename hash). The tool does not verify it cryptographically. `--expect-pump` only compares against the stored identity.
 
 After an interruption, run `recover`. Then confirm the session works: AAPS checks the key with the pump before it uses it.
