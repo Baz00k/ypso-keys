@@ -1,6 +1,8 @@
-# ypso-keys for Android
+# Android app development
 
-The Android version of ypso-keys. It shares its version number, Frida agent and data files with the desktop app in this repository. See the [main README](../README.md) for what the tool does and its limits.
+For developers. To install and use the app, see the [main README](../README.md#get-the-app).
+
+The Android app shares its version number, Frida agent and data files with the desktop app in this repository.
 
 ## Prerequisites
 

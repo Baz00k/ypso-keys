@@ -1,4 +1,6 @@
-# Graphical app
+# Desktop app internals
+
+For developers. To use the app, see the [desktop app guide](desktop.md).
 
 The desktop app is a PySide6 (Qt Widgets) wizard in [`src/ypso_keys/gui/`](../src/ypso_keys/gui). It does the same job as `ypso-keys transfer`, without a terminal.
 
