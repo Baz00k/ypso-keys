@@ -211,8 +211,8 @@ def import_session(
             raise ToolError(
                 "aaps_not_debuggable",
                 "Installed AAPS does not permit run-as. This legacy preferences import needs a "
-                "debuggable build; use push-aaps and the driver's Import file from ypso-keys "
-                "instead. No preferences were changed.",
+                "debuggable build; use push-aaps and Import pump key on the AAPS "
+                "YpsoPump screen instead. No preferences were changed.",
             )
         # Import is an explicit status-only operation; leave AAPS force-stopped.
         adb.stop(package)

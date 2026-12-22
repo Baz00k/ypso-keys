@@ -64,8 +64,8 @@ from .storage import read_private, write_private
 STAGES = ("waiting_for_root", "installing_frida", "saving_session", "copying_to_aaps")
 
 AAPS_IMPORT_STEPS = (
-    "In AAPS open the YpsoPump screen and pair the pump, or choose Import key.",
-    "At the key step tap Open session file and pick the file from Downloads.",
+    "In AAPS open the YpsoPump screen and pair the pump, or tap Import pump key.",
+    "At the key step tap Open pump key file and pick the file from Downloads.",
     "AAPS checks the key with the pump before it uses it.",
 )
 
