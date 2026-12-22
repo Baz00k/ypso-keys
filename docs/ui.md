@@ -1,37 +1,48 @@
-# Planned graphical app
+# Graphical app
 
-The goal is that an average user copies a key with a few clicks, never touching a terminal. This is not built yet. This note records the plan so the code stays ready for it.
+The desktop app is a PySide6 (Qt Widgets) wizard in [`src/ypso_keys/gui/`](../src/ypso_keys/gui). It does the same job as `ypso-keys transfer`, without a terminal.
 
-## What is already in place
+Run it from a checkout:
 
-- All operations live in [`src/ypso_keys/api.py`](../src/ypso_keys/api.py), not in the CLI. A front end imports `ypso_keys.api` and calls plain functions that return JSON-ready dicts and raise `ToolError` with a stable `code`. Nothing in `api` prints, exits, reads `sys.argv`, or prompts.
-- Long operations take a `progress` callback that receives short stage names (`capture.STAGES`, `frida_server` stages, `api.STAGES`) and, while downloading frida-server, `("downloading", done, total)` byte counts. A callback that raises cannot break a run or skip cleanup.
-- Long operations take `cancel`, a `progress.CancelToken`. Cancelling stops at the next safe point, never during cleanup, and kills a running Frida worker. The phone is put back the way it was, then `ToolError("cancelled")` is raised.
-- The `waiting_for_root` stage is reported just before the first root command on a phone, when Magisk/KernelSU may show a prompt that must be approved within seconds.
-- [`messages`](../src/ypso_keys/messages.py) has the user-facing text for every error code (`error_text`), stage (`stage_text`) and next step (`next_step_text`). A test fails if a new error code has no text. `check_source`/`check_target` return `next_steps` as codes.
-- [`results`](../src/ypso_keys/results.py) declares each return shape as a `TypedDict`.
-- `api.list_devices(details=True)` and `api.describe_device` give enough to show a device picker: serial, model, Android version, and whether mylife or AAPS is installed. The tool still never chooses a device for the user.
-- `frida-server` is installed and version-matched automatically (`api.install_frida`), with a pinned-checksum download, so the UI needs no "frida path" field for the common case. An advanced screen can still set one.
-- `api.resolve_frida_server` shows the default/override order, so an advanced settings screen can pre-fill the field.
+```sh
+uv sync --locked --extra gui
+uv run --extra gui ypso-keys-gui
+```
 
-## Screens the UI will need
+PySide6 is an optional extra, so the CLI doesn't depend on it. See [packaging](packaging.md) for release builds.
 
-1. **Devices** — a refreshable list from `list_devices(details=True)`. The user assigns two roles, source and target (which may be the same device). Show what USB debugging / root prompts to approve.
-2. **Check** — run `check_source` and `check_target` on a worker thread; render `ready` and the `next_steps` list. Offer an **Install frida-server** button wired to `install_frida` when `frida_version_match` is false.
-3. **Prepare pump** — before extraction, tell the user to stop AndroidAPS from connecting to the pump, keep the source phone online with device-level Play Integrity, and connect the pump in the mylife App so it performs the key exchange. Require checking "I have connected my pump in the mylife App" before Next.
-4. **Transfer** — one button calling `api.transfer`, with a progress bar driven by the stage callback. On success show the import steps (`result["aaps_import"]`) and a **Remove copy from phone** button wired to `api.remove_copy(target, result["remote_path"])`.
-5. **Advanced** (optional) — explicit `frida_server` path, `--expect-pump`, custom profile, custom state/Download folders.
+## Screens
 
-## Rules a front end must keep
+| Page | What it does |
+| --- | --- |
+| Welcome | Lists the requirements and checks that `adb` works |
+| Phones | Lists connected phones. The user picks the source and target, which may be the same phone; the app never chooses. |
+| Check | Runs `check_source` and `check_target`, shows the next steps and offers to install `frida-server`. **Advanced** sets a `frida-server` path and an expected pump address. |
+| Prepare pump | Asks the user to stop AAPS from connecting to the pump and connect it in the mylife App. **Next** stays disabled until they confirm. |
+| Transfer | Runs `api.transfer` with progress and a **Cancel** button |
+| Done | Shows the session details and AAPS import steps, and offers to remove the copy from the phone |
 
-- Call `api` functions on a background thread; they block on USB and the network.
-- Never display or log the key. Show only what `summary()` returns (fingerprint, pump, dates, `aaps_identity_ok`). The session file on disk holds the key in plain text; treat its path as sensitive.
-- Map `ToolError.code` to friendly text, but never show raw output from external commands (the library already keeps it out).
-- Two operations on one phone cannot run at once; a second returns `device_busy`. Disable the button while one runs.
-- Only `install_frida`/`transfer` touch the internet. Make that explicit in the UI.
+After an interrupted run, the error area can offer **Repair source phone**, which calls `api.recover`.
 
-## Toolkit
+Custom profiles and custom state or `Download` folders are available only in the CLI.
 
-PySide6 (Qt Widgets), in-process, in `src/ypso_keys/gui/`. It is an optional extra (`pip install "ypso-keys[gui]"`, then `ypso-keys-gui`), so the CLI keeps its single dependency. Qt ships with Python and Frida in one packaged app, needs no browser runtime, and a wizard maps directly onto the screens above. It depends only on `api`, `messages`, `progress` and `results`; keep logic out of the UI layer.
+## Code structure
 
-For a packaged (frozen) build, the app's entry point calls `ypso_keys.worker.run_if_requested()` before anything else, so the isolated Frida worker subprocess can start (see `capture.worker_command`). On Windows every adb and worker process is started without a console window.
+The GUI contains no transfer logic. It uses these modules:
+
+- [`api`](../src/ypso_keys/api.py): all operations, as plain functions. They return JSON-ready dicts and raise `ToolError` with a stable `code`.
+- [`messages`](../src/ypso_keys/messages.py): user-facing text for error codes, stages and next steps. A test fails if a new error code has no text.
+- [`progress`](../src/ypso_keys/progress.py): the progress callback type and `CancelToken`.
+- [`results`](../src/ypso_keys/results.py): a `TypedDict` for each return shape.
+
+Within `gui/`, `wizard.py` handles navigation, `pages.py` the screens and `tasks.py` the background thread.
+
+## Rules for front ends
+
+- Call `api` functions on a background thread; they block on USB and the network. Progress callbacks run on that thread too, so pass updates to the UI thread before touching widgets.
+- Never display or log the key. Show only what `summary()` returns. The session file holds the key in plain text, so treat its path as sensitive.
+- Turn `ToolError.code` into text with `messages.error_text`. Never show raw output from external commands.
+- Run one operation per phone at a time; a second one fails with `device_busy`.
+- Tell the user to watch for a root prompt at the `waiting_for_root` stage. Magisk and KernelSU prompts time out within seconds.
+- Cancel through `CancelToken`. It stops at the next safe point, never during cleanup, and then raises `ToolError("cancelled")`. If the window is closed mid-run, wait for cleanup to finish before exiting.
+- Call `ypso_keys.worker.run_if_requested()` first in the entry point, before importing Qt. Packaged builds start their own executable as the Frida worker (see [packaging](packaging.md#worker-subprocess-constraint)).

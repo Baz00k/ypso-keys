@@ -1,7 +1,7 @@
 # Architecture
 
 ```text
-front end (CLI today, graphical app later)
+front end (CLI or graphical app)
  └─ api: the operations a front end drives
      ├─ profile validation
      ├─ frida-server install (checksum-pinned download, cached, pushed to source)
@@ -14,7 +14,7 @@ front end (CLI today, graphical app later)
 
 `api.py` holds every operation as a plain function: it takes plain values, returns a
 JSON-ready dict, raises `ToolError` with a stable `code`, and never prints, exits, reads
-`sys.argv`, or prompts. The CLI (`cli.py`) only parses arguments and prints; a future
+`sys.argv`, or prompts. The CLI (`cli.py`) only parses arguments and prints; the
 graphical app calls the same `api` functions. Long operations take a `progress` callback
 of short stage names. See [ui.md](ui.md).
 
