@@ -15,7 +15,7 @@ import frida
 
 from .adb import NO_WINDOW, Adb
 from .errors import ToolError
-from .model import pstore_hash_for_mac
+from .model import pstore_hash_for_mac, resolve_camaps_pstore_identities
 from .paths import device_lock, state_dir
 from .progress import CancelToken, Progress, Reporter
 from .storage import read_private, write_private
@@ -76,6 +76,25 @@ def resolve_camaps_pstore(
         filename, stem = selected[0]
         return f"{stem}.pstore", f"shared_prefs/{filename}", wanted
     if len(matches) != 1:
+        resolved = resolve_camaps_pstore_identities(stem for _, stem in matches)
+        ypso_matches = [
+            (name, stem, resolved[stem.upper()])
+            for name, stem in matches
+            if stem.upper() in resolved
+        ]
+        if len(ypso_matches) == 1:
+            filename, stem, _ = ypso_matches[0]
+            return f"{stem}.pstore", f"shared_prefs/{filename}", stem.upper()
+        if len(ypso_matches) > 1:
+            pumps = ", ".join(
+                f"{mac} (serial {serial})"
+                for _, _, (mac, serial) in sorted(ypso_matches, key=lambda item: item[2][1])
+            )
+            raise ToolError(
+                "capture_failed",
+                "Cannot read source preferences (AMBIGUOUS_KEY_RECORD); "
+                f"multiple pump key stores found ({pumps}); pass --expect-pump to select one.",
+            )
         raise ToolError(
             "capture_failed",
             "Cannot read source preferences (AMBIGUOUS_KEY_RECORD); "

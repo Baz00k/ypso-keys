@@ -528,6 +528,8 @@ def test_camaps_capture_multiple_pstore_requires_expect_pump(monkeypatch):
         capture(donor, profile("camaps-fx-mgdl-v1"), SERVER)
     assert err.value.code == "capture_failed"
     assert "AMBIGUOUS_KEY_RECORD" in str(err.value)
+    assert "EC:2A:F0:00:00:01 (serial 10000001)" in str(err.value)
+    assert "EC:2A:F0:00:00:02 (serial 10000002)" in str(err.value)
 
     seen_prefs: list[str] = []
 
@@ -540,3 +542,22 @@ def test_camaps_capture_multiple_pstore_requires_expect_pump(monkeypatch):
     data = capture(donor, profile("camaps-fx-mgdl-v1"), SERVER, expected_mac="EC:2A:F0:00:00:02")
     assert seen_prefs == [f"{h2}.pstore"]
     assert data["pstore_hash"] == h2
+
+
+def test_camaps_capture_ignores_non_ypsopump_pstore(monkeypatch):
+    from ypso_keys.model import pstore_hash_for_mac
+
+    ypso_hash = pstore_hash_for_mac("EC:2A:F0:00:00:07")
+    other_hash = "00" * 32
+    donor = FakeCamApsDonor([f"{other_hash}.pstore.xml", f"{ypso_hash}.pstore.xml"])
+    seen_prefs: list[str] = []
+
+    def worker(request, _reporter):
+        seen_prefs.append(json.loads(request)["config"]["preferences"])
+        out = json.dumps({"ok": True, "data": {"shared_key": "22" * 32}}).encode()
+        return subprocess.CompletedProcess([], 0, out, b"")
+
+    monkeypatch.setattr(capture_module, "run_worker", worker)
+    data = capture(donor, profile("camaps-fx-mgdl-v1"), SERVER)
+    assert seen_prefs == [f"{ypso_hash}.pstore"]
+    assert data["pstore_hash"] == ypso_hash

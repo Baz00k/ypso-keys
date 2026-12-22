@@ -21,15 +21,37 @@ Java.performNow(() => {
     };
 });
 
-function createEncryptedPrefs(Prefs, keys, values, config, context) {
+function resolveEnumConstant(enumClass, name) {
+  try {
+    return enumClass.valueOf(name);
+  } catch (_) {
+    return enumClass[name].value;
+  }
+}
+
+function createEncryptedPrefs(Prefs, config, context) {
   const StringCls = Java.use('java.lang.String').class;
   const ContextCls = Java.use('android.content.Context').class;
-  const KeySchemeCls = keys.class;
-  const ValSchemeCls = values.class;
   const SharedPrefsCls = Java.use('android.content.SharedPreferences').class;
   const Modifier = Java.use('java.lang.reflect.Modifier');
+  let expectedKeyCls = null;
+  let expectedValCls = null;
+  try {
+    expectedKeyCls = Java.use(
+      'androidx.security.crypto.EncryptedSharedPreferences$PrefKeyEncryptionScheme'
+    ).class;
+    expectedValCls = Java.use(
+      'androidx.security.crypto.EncryptedSharedPreferences$PrefValueEncryptionScheme'
+    ).class;
+  } catch (_) {
+    // R8 may rename the inner scheme enums; fall back to matching enum parameters below.
+    expectedKeyCls = null;
+    expectedValCls = null;
+  }
   const methods = Prefs.class.getDeclaredMethods();
   let factory = null;
+  let keyTypeName = null;
+  let valTypeName = null;
   for (let i = 0; i < methods.length; i++) {
     const m = methods[i];
     if (!Modifier.isStatic(m.getModifiers())) continue;
@@ -40,25 +62,30 @@ function createEncryptedPrefs(Prefs, keys, values, config, context) {
       params[0].equals(StringCls) &&
       params[1].equals(StringCls) &&
       params[2].equals(ContextCls) &&
-      params[3].equals(KeySchemeCls) &&
-      params[4].equals(ValSchemeCls)
+      (expectedKeyCls !== null
+        ? params[3].equals(expectedKeyCls) && params[4].equals(expectedValCls)
+        : params[3].isEnum() && params[4].isEnum())
     ) {
       if (factory !== null) {
         throw new Error('AMBIGUOUS_FACTORY');
       }
       factory = m;
+      keyTypeName = String(params[3].getName());
+      valTypeName = String(params[4].getName());
     }
   }
   if (factory === null) {
     throw new Error('FACTORY_MISSING');
   }
+  const keys = Java.use(keyTypeName);
+  const values = Java.use(valTypeName);
   factory.setAccessible(true);
   const args = Java.array('java.lang.Object', [
     config.preferences,
     config.alias,
     context,
-    keys.valueOf('AES256_SIV'),
-    values.valueOf('AES256_GCM'),
+    resolveEnumConstant(keys, 'AES256_SIV'),
+    resolveEnumConstant(values, 'AES256_GCM'),
   ]);
   return Java.cast(factory.invoke(null, args), Java.use('android.content.SharedPreferences'));
 }
@@ -106,10 +133,8 @@ rpc.exports.read = (config) => new Promise((resolve, reject) => {
       if (!store.containsAlias(config.alias)) { reject(new Error('MASTER_KEY_MISSING')); return; }
       stage = 'classes';
       const Prefs = Java.use('androidx.security.crypto.EncryptedSharedPreferences');
-      const keys = Java.use('androidx.security.crypto.EncryptedSharedPreferences$PrefKeyEncryptionScheme');
-      const values = Java.use('androidx.security.crypto.EncryptedSharedPreferences$PrefValueEncryptionScheme');
       stage = 'create';
-      const prefs = createEncryptedPrefs(Prefs, keys, values, config, context);
+      const prefs = createEncryptedPrefs(Prefs, config, context);
       stage = 'read';
       const result = {};
       if (config.identity === 'camaps-pstore-v1') {

@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -46,6 +47,40 @@ def pstore_hash_for_mac(mac: str) -> str:
     return hashlib.sha256(bytes.fromhex(normalized.replace(":", ""))).hexdigest().upper()
 
 
+def resolve_camaps_pstore_identities(
+    pstore_hashes: Iterable[str],
+) -> dict[str, tuple[str, str]]:
+    """Recover ``{HASH: (mac, serial)}`` for YpsoPump ``.pstore`` hashes in a single pass."""
+    remaining: dict[bytes, str] = {}
+    for value in pstore_hashes:
+        if isinstance(value, str) and PSTORE_HASH.fullmatch(value):
+            upper = value.upper()
+            remaining[bytes.fromhex(upper)] = upper
+    if not remaining:
+        return {}
+    found: dict[str, tuple[str, str]] = {}
+    sha = hashlib.sha256
+    buf = bytearray(b"\xec\x2a\xf0\x00\x00\x00")
+    for hi in range(16):
+        buf[3] = hi
+        for mid in range(256):
+            base = (hi << 16) | (mid << 8)
+            if base >= 1_000_000:
+                break
+            buf[4] = mid
+            limit = min(256, 1_000_000 - base)
+            for lo in range(limit):
+                buf[5] = lo
+                digest = sha(buf).digest()
+                stem = remaining.pop(digest, None)
+                if stem is not None:
+                    mac = f"EC:2A:F0:{hi:02X}:{mid:02X}:{lo:02X}"
+                    found[stem] = (mac, str(SERIAL_BASE + (base | lo)))
+                    if not remaining:
+                        return found
+    return found
+
+
 def resolve_camaps_pstore_identity(
     pstore_hash: Any,
     expected_mac: str | None = None,
@@ -66,22 +101,11 @@ def resolve_camaps_pstore_identity(
         if explicit_serial is not None:
             return mac, explicit_serial
         raise ValueError
-    sha = hashlib.sha256
-    buf = bytearray(b"\xec\x2a\xf0\x00\x00\x00")
-    for hi in range(16):
-        buf[3] = hi
-        for mid in range(256):
-            base = (hi << 16) | (mid << 8)
-            if base >= 1_000_000:
-                break
-            buf[4] = mid
-            limit = min(256, 1_000_000 - base)
-            for lo in range(limit):
-                buf[5] = lo
-                if sha(buf).digest() == target:
-                    mac = f"EC:2A:F0:{hi:02X}:{mid:02X}:{lo:02X}"
-                    return mac, str(SERIAL_BASE + (base | lo))
-    raise ValueError
+    resolved = resolve_camaps_pstore_identities((pstore_hash,))
+    identity = resolved.get(pstore_hash.upper())
+    if identity is None:
+        raise ValueError
+    return identity
 
 
 def key_bytes(value: Any, encoding: str = "hex") -> bytes:

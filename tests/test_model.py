@@ -243,3 +243,15 @@ def test_camaps_pstore_unresolvable_hash_fails_invalid_source():
     with pytest.raises(ToolError) as err:
         normalize(raw, cfg)
     assert err.value.code == "invalid_source"
+
+
+def test_camaps_pstore_identities_resolves_multiple_in_one_pass():
+    from ypso_keys.model import pstore_hash_for_mac, resolve_camaps_pstore_identities
+
+    h1 = pstore_hash_for_mac("EC:2A:F0:00:00:05")
+    h2 = pstore_hash_for_mac("EC:2A:F0:00:00:0A")
+    resolved = resolve_camaps_pstore_identities([h1.lower(), h2, "not-a-hash"])
+    assert resolved == {
+        h1: ("EC:2A:F0:00:00:05", "10000005"),
+        h2: ("EC:2A:F0:00:00:0A", "10000010"),
+    }
